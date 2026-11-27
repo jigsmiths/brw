@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jigsmiths/brw/internal/cellar"
 )
 
 // fakeSystem answers the machine questions from tables.
@@ -20,6 +22,7 @@ type fakeSystem struct {
 	parent  string
 	exe     string
 	cpus    int
+	built   cellar.BuiltOn
 }
 
 func (f fakeSystem) output(name string, args ...string) (string, error) {
@@ -31,6 +34,7 @@ func (f fakeSystem) output(name string, args ...string) (string, error) {
 func (f fakeSystem) parentProcessName() string { return f.parent }
 func (f fakeSystem) executablePath() string    { return f.exe }
 func (f fakeSystem) cpuCount() int             { return f.cpus }
+func (f fakeSystem) builtOn() cellar.BuiltOn   { return f.built }
 
 // dispatchEnv is an env over a throwaway prefix, with the cache and prefix variables pinned.
 func dispatchEnv(t *testing.T) (*env, string) {

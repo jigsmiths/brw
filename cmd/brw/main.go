@@ -60,6 +60,8 @@ const usage = `Example usage:
   brw --repository [USER/REPO...]
   brw --taps
   brw --env [--shell=SHELL] [--plain]
+  brw config
+  brw shellenv [bash|csh|fish|pwsh|sh|tcsh|zsh]
   brw --version
   brw version
   brw tag

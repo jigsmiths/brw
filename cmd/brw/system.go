@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/jigsmiths/brw/internal/cellar"
 )
 
 // system is what config, shellenv and --env ask the machine, so tests can answer for it.
@@ -15,6 +17,7 @@ type system interface {
 	parentProcessName() string
 	executablePath() string
 	cpuCount() int
+	builtOn() cellar.BuiltOn
 }
 
 type hostSystem struct{}
@@ -41,3 +44,5 @@ func (hostSystem) executablePath() string {
 }
 
 func (hostSystem) cpuCount() int { return runtime.NumCPU() }
+
+func (hostSystem) builtOn() cellar.BuiltOn { return buildSystem() }

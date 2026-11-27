@@ -205,6 +205,8 @@ var dispatchers = map[string]func(*env, []string) error{
 	"--taps":       tapsCommand,
 	"--version":    versionFlagCommand,
 	"--env":        envCommand,
+	"config":       configCommand,
+	"shellenv":     shellenvCommand,
 }
 
 type locations struct {
