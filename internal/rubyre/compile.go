@@ -110,6 +110,7 @@ type program struct {
 	hasLevelRef bool
 	first       byteSet
 	useFirst    bool
+	required    string
 }
 
 const maxProgram = 4 << 20
@@ -812,6 +813,7 @@ func (c *compiler) repeatLoop(r *repeatNode, mode repMode) {
 // analyze finds a literal prefix, anchoring and the possible first bytes to speed up searching.
 func (c *compiler) analyze(root node) {
 	if !c.hasCall && !c.callTarget[0] {
+		c.prog.required = requiredLiteral(root)
 		var set byteSet
 		if nullable, ok := c.firstSet(root, &set); ok && !nullable {
 			c.prog.first, c.prog.useFirst = set, true

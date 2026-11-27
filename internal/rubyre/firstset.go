@@ -27,6 +27,35 @@ func (s *byteSet) markOrbit(r rune) {
 	}
 }
 
+// requiredLiteral is the longest case-sensitive literal that every match consumes, or "".
+func requiredLiteral(n node) string {
+	switch x := n.(type) {
+	case *litNode:
+		if !x.fold {
+			return string(x.runes)
+		}
+	case catNode:
+		best := ""
+		for _, it := range x {
+			if s := requiredLiteral(it); len(s) > len(best) {
+				best = s
+			}
+		}
+		return best
+	case *groupNode:
+		return requiredLiteral(x.body)
+	case *ncGroup:
+		return requiredLiteral(x.body)
+	case *atomicNode:
+		return requiredLiteral(x.body)
+	case *repeatNode:
+		if x.min >= 1 {
+			return requiredLiteral(x.body)
+		}
+	}
+	return ""
+}
+
 // firstSet adds the bytes a match of n can start with. nullable reports that n can match without
 // consuming; ok is false when the set cannot be known.
 func (c *compiler) firstSet(n node, set *byteSet) (nullable, ok bool) {

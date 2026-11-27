@@ -64,8 +64,11 @@ func (re *Regexp) find(text string, from int) (*Match, error) {
 	if from > len(text) {
 		return nil, nil
 	}
-	m := newVM(re.prog, text, from)
 	prog := re.prog
+	if prog.required != "" && !strings.Contains(text[from:], prog.required) {
+		return nil, nil
+	}
+	m := newVM(prog, text, from)
 	for s := from; s <= len(text); {
 		if prog.anchoredBOT && s > 0 {
 			return nil, nil

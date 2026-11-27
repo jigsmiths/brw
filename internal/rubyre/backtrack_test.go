@@ -46,11 +46,11 @@ func TestBackreferencePatternsHitTheStepLimitInsteadOfHanging(t *testing.T) {
 	saved := baseStepLimit
 	baseStepLimit = 1_000_000
 	t.Cleanup(func() { baseStepLimit = saved })
-	re, err := Compile(`(a*)*\1b`, 0)
+	re, err := Compile(`^(a*)*\1b$`, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = re.Find(strings.Repeat("a", 40)+"c", 0)
+	_, err = re.Find(strings.Repeat("a", 40)+"cb", 0)
 	if !errors.Is(err, ErrStepLimit) {
 		t.Errorf("err = %v, want the step limit", err)
 	}
