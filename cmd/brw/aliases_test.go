@@ -40,34 +40,23 @@ func TestResolveAlias(t *testing.T) {
 	}
 }
 
-func reportOf(r reportedError) string {
-	var b strings.Builder
-	r.report(&b)
-	return b.String()
-}
-
 func TestUnknownCommandReport(t *testing.T) {
 	_, err := runCmd(t, &env{host: linux}, "instll")
-	var r reportedError
-	if !errors.As(err, &r) {
-		t.Fatalf("err = %v, want a reportedError", err)
-	}
-	want := usage + "\n\nError: Invalid usage: Unknown command: brw instll\nDid you mean install or instal?\n"
-	if got := reportOf(r); got != want {
+	want := usage + "\n\nError: Invalid usage: Unknown command: brw instll\nDid you mean install or instal?"
+	if got := reportOf(t, err); got != want {
 		t.Errorf("report = %q, want %q", got, want)
 	}
 	_, err = runCmd(t, &env{host: linux}, "foo")
-	if !errors.As(err, &r) || strings.Contains(reportOf(r), "Did you mean") {
-		t.Errorf("foo: %v", err)
+	if got := reportOf(t, err); strings.Contains(got, "Did you mean") {
+		t.Errorf("foo: %v", got)
 	}
 }
 
 func TestUnknownCommandWithAPathIsRejectedWithoutUsage(t *testing.T) {
 	for _, cmd := range []string{"foo/bar", ".", ".."} {
 		_, err := runCmd(t, &env{host: linux}, cmd)
-		var r reportedError
-		if !errors.As(err, &r) || reportOf(r) != "Error: Unknown command: brw "+cmd+"\n" {
-			t.Errorf("%s: %v", cmd, err)
+		if got := reportOf(t, err); got != "Error: Unknown command: brw "+cmd {
+			t.Errorf("%s: %v", cmd, got)
 		}
 	}
 }
