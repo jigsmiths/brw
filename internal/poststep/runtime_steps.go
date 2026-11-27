@@ -1,11 +1,8 @@
 package poststep
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/jigsmiths/brw/internal/unpack"
 )
 
 func (r *runner) configureGlibcRuntime() error {
@@ -499,7 +498,7 @@ func (r *runner) installPyPyPackage(pypy, pkg, archive string) error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }() //fsx:allow brew's Dir.mktmpdir in HOMEBREW_TEMP
-	if err := untarGz(archive, tmp); err != nil {
+	if err := unpack.Extract(r.ctx, archive, tmp, r.tempDir()); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(tmp)
@@ -507,8 +506,10 @@ func (r *runner) installPyPyPackage(pypy, pkg, archive string) error {
 		return err
 	}
 	src := tmp
-	if len(entries) == 1 && entries[0].IsDir() {
-		src = filepath.Join(tmp, entries[0].Name())
+	if len(entries) == 1 {
+		if fi, err := os.Stat(filepath.Join(tmp, entries[0].Name())); err == nil && fi.IsDir() {
+			src = filepath.Join(tmp, entries[0].Name())
+		}
 	}
 	c := sudoCommandFor(pypy, "-s", "setup.py", "--no-user-cfg", "install", "--force", "--verbose")
 	c.Dir, c.MustSucceed = src, true
@@ -517,50 +518,4 @@ func (r *runner) installPyPyPackage(pypy, pkg, archive string) error {
 	}
 	_, err = r.sudoCommand(c)
 	return err
-}
-
-func untarGz(archive, dest string) error {
-	f, err := os.Open(archive)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		return err
-	}
-	tr := tar.NewReader(gz)
-	root, err := os.OpenRoot(dest) //fsx:allow the archive's scratch directory, outside the prefix
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
-	for {
-		h, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		name := filepath.Clean(h.Name)
-		switch h.Typeflag {
-		case tar.TypeDir:
-			err = root.MkdirAll(name, dirMode)
-		case tar.TypeReg:
-			if err = root.MkdirAll(filepath.Dir(name), dirMode); err != nil {
-				return err
-			}
-			var w *os.File
-			if w, err = root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, os.FileMode(h.Mode).Perm()); err == nil { //fsx:allow the archive's scratch directory, outside the prefix
-				_, err = io.Copy(w, tr) //nolint:gosec // the archive is the formula's own bundled resource
-				if cerr := w.Close(); err == nil {
-					err = cerr
-				}
-			}
-		}
-		if err != nil {
-			return err
-		}
-	}
 }
