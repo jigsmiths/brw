@@ -10,11 +10,12 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/sudo"
@@ -37,6 +38,9 @@ type Context struct {
 	Staged string // absolute
 	Arch   string // arm or intel
 	AppDir string
+
+	// Scratch is Cask#temp: the directory behind the temp base and the backup markers.
+	Scratch *Scratch
 
 	Host
 
@@ -87,7 +91,6 @@ type step struct {
 	Env  map[string]string `json:"env"`
 
 	Permissions           string `json:"permissions"`
-	Content               string `json:"content"`
 	Message               string `json:"message"`
 	Using                 string `json:"using"`
 	Locale                string `json:"locale"`
@@ -107,6 +110,8 @@ type step struct {
 	PrintStdout    bool  `json:"print_stdout"`
 	Overwrite      *bool `json:"overwrite"`
 	Uninstall      bool  `json:"uninstall"`
+
+	Content *string `json:"content"`
 
 	WritablePaths []pathSpec `json:"writable_paths"`
 	NetworkAccess bool       `json:"network_access"`
@@ -184,6 +189,24 @@ func Unsupported(steps []json.RawMessage) []string {
 	return out
 }
 
+// stepFailure is raised by code that cannot return an error, such as template expansion, as brew's raise.
+type stepFailure struct{ err error }
+
+func (r *runner) fail(err error) { panic(stepFailure{err}) }
+
+func attempt(f func() error) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			failure, ok := p.(stepFailure)
+			if !ok {
+				panic(p)
+			}
+			err = failure.err
+		}
+	}()
+	return f()
+}
+
 func (r *runner) uninstallLink(s step) error {
 	if s.Target == nil {
 		return errors.New("the step has no path")
@@ -237,17 +260,19 @@ func (r *runner) guardsMatch(s step) bool {
 
 func (r *runner) guardMatches(g guard) bool {
 	switch g.Condition {
+	case "":
+		r.fail(missingKey("condition"))
 	case "if_exists", "unless_exists":
-		exists := false
-		if paths, err := r.glob(g.pathSpec); err == nil {
-			for _, p := range paths {
-				if _, err := os.Stat(p); err == nil {
-					exists = true
-				}
-			}
+		paths, err := r.glob(g.pathSpec)
+		if err != nil {
+			r.fail(err)
 		}
+		exists := slices.ContainsFunc(paths, pathExists)
 		return exists == (g.Condition == "if_exists")
 	case "on":
+		if g.Value == "" {
+			r.fail(missingKey("value"))
+		}
 		return (g.Value == "macos" && r.c.OS == "darwin") || (g.Value == "linux" && r.c.OS == "linux")
 	}
 	return false
@@ -265,33 +290,27 @@ func (r *runner) expand(s string) string {
 	})
 }
 
+// token raises for a path token the context has no base for, as brew does; any other unknown token stays as written.
 func (r *runner) token(name string) (string, bool) {
 	c := r.c
-	if c.cask() {
-		switch name {
-		case "token", "name":
-			return c.Token, true
-		case "arch":
-			return c.Arch, true
-		case "appdir":
-			return c.AppDir, c.AppDir != ""
-		case "staged_path", "caskroom_path":
-			p, err := r.base(name, "")
-			return p, err == nil
-		case "formula_name", "prefix", "opt_prefix", "bin", "sbin", "lib", "libexec", "share", "pkgshare", "var", "etc",
-			"pkgetc", "rack", "bash_completion", "zsh_completion", "fish_completion", "pwsh_completion":
-			return "", false
-		}
-	}
 	switch name {
+	case "HOMEBREW_BREW_FILE":
+		return filepath.Join(c.Prefix, "bin", "brew"), true
 	case "HOMEBREW_PREFIX":
 		return c.Prefix, true
 	case "HOMEBREW_CELLAR":
 		return filepath.Join(c.Prefix, "Cellar"), true
 	case "formula_name", "name":
 		return c.Name, true
+	case "token":
+		return c.Token, c.cask()
+	case "arch":
+		return c.Arch, c.cask()
 	case "user":
-		return c.User, c.User != ""
+		if c.User == "" {
+			r.fail(missingKey("USER"))
+		}
+		return c.User, true
 	case "version":
 		return c.Version, c.Version != ""
 	case "version.major":
@@ -299,13 +318,13 @@ func (r *runner) token(name string) (string, bool) {
 	case "version.major_minor":
 		parts := strings.SplitN(c.Version, ".", 3)
 		return strings.Join(parts[:min(2, len(parts))], "."), c.Version != ""
-	}
-	switch name {
-	case "prefix", "opt_prefix", "bin", "sbin", "lib", "libexec", "share", "pkgshare", "var", "etc", "pkgetc", "rack",
-		"bash_completion", "zsh_completion", "fish_completion", "pwsh_completion":
-		if p, err := r.base(name, ""); err == nil {
-			return p, true
+	case "prefix", "opt_prefix", "bin", "sbin", "lib", "libexec", "share", "pkgshare", "var", "etc", "pkgetc", "staged_path",
+		"appdir", "caskroom_path", "temp", "rack", "bash_completion", "zsh_completion", "fish_completion", "pwsh_completion":
+		p, err := r.base(name, "")
+		if err != nil {
+			r.fail(err)
 		}
+		return p, true
 	}
 	return "", false
 }
@@ -319,15 +338,26 @@ func (r *runner) base(name, formula string) (string, error) {
 		}
 		return c.Home, nil
 	case "temp":
+		if c.cask() {
+			return r.caskTemp()
+		}
 		if c.Temp == "" {
 			return "", errors.New("the temporary directory is not known")
 		}
 		return c.Temp, nil
+	case "homebrew_prefix":
+		return c.Prefix, nil
+	case "formula_pkgetc", "formula_opt_prefix":
+		if formula == "" {
+			return "", errors.New("missing formula for install step base")
+		}
+		if name == "formula_pkgetc" {
+			return filepath.Join(c.Prefix, "etc", nameFromFullName(formula)), nil
+		}
+		return filepath.Join(c.Prefix, "opt", nameFromFullName(formula)), nil
 	}
 	if c.cask() {
 		switch name {
-		case "homebrew_prefix":
-			return c.Prefix, nil
 		case "staged_path":
 			return c.Staged, nil
 		case "caskroom_path":
@@ -340,8 +370,6 @@ func (r *runner) base(name, formula string) (string, error) {
 	}
 	keg := filepath.Join(c.Prefix, c.Keg)
 	switch name {
-	case "homebrew_prefix":
-		return c.Prefix, nil
 	case "var", "etc":
 		return filepath.Join(c.Prefix, name), nil
 	case "pkgetc":
@@ -366,14 +394,11 @@ func (r *runner) base(name, formula string) (string, error) {
 		return filepath.Join(keg, "share", "fish", "vendor_completions.d"), nil
 	case "pwsh_completion":
 		return filepath.Join(keg, "share", "pwsh", "completions"), nil
-	case "formula_pkgetc":
-		return filepath.Join(c.Prefix, "etc", path.Base(formula)), nil
-	case "formula_opt_prefix":
-		return filepath.Join(c.Prefix, "opt", path.Base(formula)), nil
 	}
 	return "", fmt.Errorf("unknown install step base: %s", name)
 }
 
+// expandPath is Pathname#expand_path.
 func (r *runner) expandPath(p string) (string, error) {
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		home, err := r.base("home", "")
@@ -381,6 +406,14 @@ func (r *runner) expandPath(p string) (string, error) {
 			return "", err
 		}
 		return filepath.Join(home, p[1:]), nil
+	}
+	if strings.HasPrefix(p, "~") {
+		name, rest, _ := strings.Cut(p[1:], "/")
+		account, err := user.Lookup(name)
+		if err != nil {
+			return "", fmt.Errorf("user %s doesn't exist", name)
+		}
+		return filepath.Join(account.HomeDir, rest), nil
 	}
 	return filepath.Abs(p)
 }
@@ -392,6 +425,8 @@ func (r *runner) configDir(name string) (string, bool) {
 	switch name {
 	case "appdir":
 		return r.c.AppDir, r.c.AppDir != ""
+	case "keyboard_layoutdir":
+		return keyboardLayoutDir, true
 	case "binarydir":
 		return filepath.Join(prefix, "bin"), true
 	case "manpagedir":
@@ -412,6 +447,8 @@ func (r *runner) configDir(name string) (string, bool) {
 	sub, ok := defaultDirs[name]
 	return filepath.Join(home, sub), ok
 }
+
+const keyboardLayoutDir = "/Library/Keyboard Layouts"
 
 var defaultDirs = map[string]string{
 	"appimagedir":          "Applications",
@@ -442,6 +479,9 @@ func (r *runner) resolve(s pathSpec) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if filepath.IsAbs(p) {
+		return p, nil
+	}
 	return filepath.Join(root, p), nil
 }
 
@@ -458,7 +498,8 @@ func (r *runner) logf(format string, args ...any) {
 	}
 }
 
-func (r *runner) warnf(format string, args ...any) { ui.Warningf(r.c.Log, format, args...) }
+// warnf is brew's opoo.
+func (r *runner) warnf(format string, args ...any) { ui.Warningf(r.c.Err, format, args...) }
 
 func (r *runner) do(s step) error {
 	switch s.Type {
@@ -559,25 +600,11 @@ func (r *runner) remove(s step) error {
 			return err
 		}
 		for _, abs := range matches {
-			fi, err := os.Lstat(abs)
-			if err != nil {
+			if s.SymlinkTargetContains != "" && !r.linksToSomethingContaining(s, abs) {
 				continue
 			}
-			if s.SymlinkTargetContains != "" {
-				target, err := r.readlink(s, abs)
-				if fi.Mode()&fs.ModeSymlink == 0 || err != nil || !strings.Contains(target, r.expand(s.SymlinkTargetContains)) {
-					continue
-				}
-			}
-			if s.ContentContains != "" {
-				target, err := os.Stat(abs)
-				if err != nil || !target.Mode().IsRegular() {
-					continue
-				}
-				b, err := os.ReadFile(abs)
-				if err != nil || !strings.Contains(string(b), r.expand(s.ContentContains)) {
-					continue
-				}
+			if s.ContentContains != "" && !r.readableFileContaining(abs, s.ContentContains) {
+				continue
 			}
 			if err := r.removePath(s, abs); err != nil {
 				return err
@@ -587,21 +614,50 @@ func (r *runner) remove(s step) error {
 	return nil
 }
 
+func (r *runner) linksToSomethingContaining(s step, abs string) bool {
+	if !isSymlink(abs) {
+		return false
+	}
+	target, err := r.readlink(s, abs)
+	if err != nil {
+		r.fail(rubyErr(err, "rb_readlink", abs))
+	}
+	return strings.Contains(target, s.SymlinkTargetContains)
+}
+
+func (r *runner) readableFileContaining(abs, text string) bool {
+	fi, err := os.Stat(abs)
+	if err != nil || !fi.Mode().IsRegular() || syscall.Access(abs, accessRead) != nil {
+		return false
+	}
+	b, err := os.ReadFile(abs)
+	if err != nil {
+		r.fail(rubyErr(err, "rb_sysopen", abs))
+	}
+	return strings.Contains(string(b), text)
+}
+
 func (r *runner) removePath(s step, abs string) error {
 	switch {
 	case r.needsSudo(s, filepath.Dir(abs)):
+		if _, err := os.Lstat(abs); err != nil {
+			return nil
+		}
 		if r.c.Remove == nil {
 			return errors.New("no way to remove a path with sudo")
 		}
 		return r.c.Remove(r.ctx, abs)
 	case s.Recursive:
-		return r.removeTree(abs)
+		r.rmRF(abs)
+	default:
+		r.rmF(abs)
 	}
-	return r.removeAny(abs)
+	return nil
 }
 
+// destination is where a step's source ends up: inside the target when that is a directory.
 func destination(source, target string) string {
-	if fi, err := os.Stat(target); err == nil && fi.IsDir() {
+	if isDir(target) {
 		return filepath.Join(target, filepath.Base(source))
 	}
 	return target
@@ -609,20 +665,31 @@ func destination(source, target string) string {
 
 func (r *runner) sourceFor(s step) (string, error) {
 	if s.Source == nil {
-		return "", errors.New("the step has no source")
+		return "", missingKey("source")
 	}
-	if !s.SourceGlob {
-		return r.resolve(*s.Source)
+	source, err := r.resolve(*s.Source)
+	if err != nil || !s.SourceGlob {
+		return source, err
 	}
 	matches, err := r.glob(*s.Source)
 	if err != nil {
 		return "", err
 	}
 	matches = slices.DeleteFunc(matches, func(p string) bool { _, err := os.Lstat(p); return err != nil })
+	matches = slices.Compact(matches)
 	if len(matches) != 1 {
-		return "", fmt.Errorf("the source glob must match exactly one path, it matched %d", len(matches))
+		return "", fmt.Errorf("install step source glob must match exactly one path: %s", source)
 	}
 	return matches[0], nil
+}
+
+func missingKey(key string) error { return fmt.Errorf("key not found: %q", key) }
+
+func (r *runner) targetFor(s step) (string, error) {
+	if s.Target == nil {
+		return "", missingKey("target")
+	}
+	return r.resolve(*s.Target)
 }
 
 func (r *runner) copy(s step) error {
@@ -630,33 +697,25 @@ func (r *runner) copy(s step) error {
 	if err != nil {
 		return err
 	}
-	dest, err := r.target(s.Target)
+	target, err := r.targetFor(s)
 	if err != nil {
 		return err
 	}
-	dest = destination(source, dest)
-	if err := r.mkdirAll(filepath.Dir(dest)); err != nil {
+	if err := r.mkdirAll(filepath.Dir(target)); err != nil {
 		return err
 	}
-	_, existsErr := os.Lstat(dest)
-	exists := existsErr == nil
+	dest := destination(source, target)
 	overwrite := s.Overwrite == nil || *s.Overwrite
-	if exists && !overwrite {
-		return fmt.Errorf("%s already exists", dest)
-	}
-	if exists {
-		if s.Recursive {
-			if err := r.removeTree(dest); err != nil {
-				return err
-			}
-		} else if err := r.removeAny(dest); err != nil {
-			return err
-		}
+	if pathExists(dest) && !overwrite {
+		return errnoPath(syscall.EEXIST, dest)
 	}
 	if s.Recursive {
-		return r.copyTree(source, dest)
+		return r.fuCpR(source, target, overwrite)
 	}
-	return r.copyFile(source, dest)
+	if overwrite && isSymlink(dest) {
+		r.rmF(dest)
+	}
+	return r.fuCp(source, target)
 }
 
 func (r *runner) move(s step) error {
@@ -664,33 +723,56 @@ func (r *runner) move(s step) error {
 	if err != nil {
 		return err
 	}
-	dest, err := r.target(s.Target)
+	target, err := r.targetFor(s)
 	if err != nil {
 		return err
 	}
-	dest = destination(source, dest)
-	if err := r.mkdirAll(filepath.Dir(dest)); err != nil {
+	if err := r.mkdirAll(filepath.Dir(target)); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(dest); err == nil {
-		if s.Overwrite != nil && !*s.Overwrite {
-			return fmt.Errorf("%s already exists", dest)
+	dest := destination(source, target)
+	if s.Overwrite != nil {
+		overwrite := *s.Overwrite || s.Force
+		if pathExists(dest) && !overwrite {
+			return errnoPath(syscall.EEXIST, dest)
 		}
-		if err := r.removeTree(dest); err != nil {
+		if overwrite && dest != source && (pathExists(source) || isSymlink(source)) {
+			r.rmRF(dest)
+		}
+		if err := r.fuMv(source, target, false); err != nil {
+			return err
+		}
+	} else if err := r.fuMv(source, target, s.Force); err != nil {
+		return err
+	}
+	if marker, ok := r.backupMarker(dest); ok {
+		if err := r.mkdirAll(filepath.Dir(marker)); err != nil {
+			return err
+		}
+		if err := r.fuTouch(marker); err != nil {
 			return err
 		}
 	}
-	return r.rename(source, dest)
+	if marker, ok := r.backupMarker(source); ok {
+		r.rmF(marker)
+	}
+	return nil
 }
 
 func (r *runner) linkDir(s step) error {
+	if s.Source == nil {
+		return missingKey("source")
+	}
 	source, err := r.resolve(*s.Source)
 	if err != nil {
 		return err
 	}
-	targetAbs, err := r.target(s.Target)
+	target, err := r.targetFor(s)
 	if err != nil {
 		return err
+	}
+	if _, err := os.Lstat(source); err != nil {
+		return errnoPath(syscall.ENOENT, source)
 	}
 	return filepath.WalkDir(source, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -700,73 +782,72 @@ func (r *runner) linkDir(s step) error {
 		if d.Name() == ".DS_Store" {
 			return nil
 		}
-		dst := filepath.Join(targetAbs, sub)
-		if fi, err := os.Lstat(dst); err == nil && fi.IsDir() {
+		dst := filepath.Join(target, sub)
+		if isDir(dst) && !isSymlink(dst) {
 			return nil
 		}
-		if err := r.removeAny(dst); err != nil {
-			return err
+		r.rmF(dst)
+		if isSymlink(p) || regularFile(p) {
+			return r.installSymlink(filepath.Dir(dst), p, filepath.Base(p))
 		}
 		if d.IsDir() {
 			return r.mkdirAll(dst)
 		}
-		return r.relativeLink(p, dst)
+		return nil
 	})
 }
 
+func regularFile(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular()
+}
+
 func (r *runner) linkChildren(s step) error {
+	if s.Source == nil {
+		return missingKey("source")
+	}
+	target, err := r.targetFor(s)
+	if err != nil {
+		return err
+	}
+	if err := r.mkdirAll(target); err != nil {
+		return err
+	}
+	prefix, suffix := r.expand(s.Prefix), r.expand(s.Suffix)
 	source, err := r.resolve(*s.Source)
 	if err != nil {
 		return err
 	}
-	targetAbs, err := r.target(s.Target)
-	if err != nil {
-		return err
-	}
-	if err := r.mkdirAll(targetAbs); err != nil {
-		return err
-	}
 	entries, err := os.ReadDir(source)
 	if err != nil {
-		return err
+		return rubyErr(err, "dir_initialize", source)
 	}
 	for _, e := range entries {
-		dst := filepath.Join(targetAbs, r.expand(s.Prefix)+e.Name()+r.expand(s.Suffix))
-		if err := r.relativeLink(filepath.Join(source, e.Name()), dst); err != nil {
+		if err := r.installSymlink(target, filepath.Join(source, e.Name()), prefix+e.Name()+suffix); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *runner) relativeLink(source, dest string) error {
-	text, err := filepath.Rel(filepath.Dir(dest), source)
-	if err != nil {
-		return err
-	}
-	if err := r.mkdirAll(filepath.Dir(dest)); err != nil {
-		return err
-	}
-	return r.symlinkAt(text, dest)
-}
-
 func (r *runner) write(s step) error {
-	abs, err := r.target(s.Path)
+	if s.Content == nil {
+		return errors.New("install step write requires content")
+	}
+	if s.Path == nil {
+		return missingKey("path")
+	}
+	abs, err := r.resolve(*s.Path)
 	if err != nil {
 		return err
 	}
-	_, existsErr := os.Lstat(abs)
-	exists := existsErr == nil
-	if exists && (s.Overwrite == nil || !*s.Overwrite) {
-		return nil
+	if s.Overwrite == nil || !*s.Overwrite {
+		if pathExists(abs) {
+			return nil
+		}
 	}
 	if err := r.mkdirAll(filepath.Dir(abs)); err != nil {
 		return err
 	}
-	if exists {
-		if err := r.removeAny(abs); err != nil {
-			return err
-		}
-	}
-	return r.writeFile(abs, []byte(r.expand(s.Content)), fileMode)
+	return r.atomicWriteFile(abs, []byte(r.expand(*s.Content)))
 }

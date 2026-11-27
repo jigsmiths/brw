@@ -486,8 +486,8 @@ func TestRun(t *testing.T) {
 
 func TestCaskSteps(t *testing.T) {
 	f := newFixture(t)
-	f.ctx = Context{Root: f.ctx.Root, Prefix: f.prefix, Token: "tool", Version: "2.0", Arch: "arm", OS: "darwin", Log: &f.log, Err: &f.log, Sandbox: Unsandboxed,
-		Staged: filepath.Join(f.prefix, "Caskroom/tool/2.0"), Home: t.TempDir(), Temp: t.TempDir()}
+	f.ctx = Context{Root: f.ctx.Root, Prefix: f.prefix, Token: "tool", Name: `["Tool"]`, Version: "2.0", Arch: "arm", OS: "darwin", Log: &f.log, Err: &f.log, Sandbox: Unsandboxed,
+		Staged: filepath.Join(f.prefix, "Caskroom/tool/2.0"), Home: t.TempDir(), Temp: t.TempDir(), Scratch: NewScratch(t.TempDir(), "tool")}
 	f.write("Caskroom/tool/2.0/tool", "#!/bin/sh\nprintf '%s' \"$1\" > \"$2/out\"\n", 0o755)
 	f.mustRun(`[
 		{"type":"run","command":{"path":"{{staged_path}}/tool"},"args":["{{token}}-{{name}}-{{version}}-{{arch}}","{{caskroom_path}}"]},
@@ -495,7 +495,7 @@ func TestCaskSteps(t *testing.T) {
 		{"type":"touch","path":{"base":"caskroom_path","path":"also"}},
 		{"type":"touch","path":{"base":"homebrew_prefix","path":"etc/tool.conf"}}
 	]`)
-	if got := f.read("Caskroom/tool/out"); got != "tool-tool-2.0-arm" {
+	if got := f.read("Caskroom/tool/out"); got != `tool-["Tool"]-2.0-arm` {
 		t.Errorf("tokens = %q", got)
 	}
 	for _, p := range []string{"Caskroom/tool/2.0/made", "Caskroom/tool/also", "etc/tool.conf"} {

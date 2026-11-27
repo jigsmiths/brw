@@ -196,6 +196,9 @@ type contextPayload struct {
 	Arch    string `json:"arch"`
 	AppDir  string `json:"appdir"`
 	Host    Host   `json:"host"`
+
+	// ScratchDir is the cask's temp directory, shared so the child sees the parent's move backups.
+	ScratchDir string `json:"scratch_dir,omitempty"`
 }
 
 type payload struct {
@@ -213,11 +216,11 @@ func (r *runner) stepsAction() string {
 	return formulaAction
 }
 
-func (r *runner) payload(action string, extra json.RawMessage, raw []json.RawMessage, ph phase) payload {
+func (r *runner) payload(action string, extra json.RawMessage, raw []json.RawMessage, ph phase, scratchDir string) payload {
 	c := r.c
 	return payload{Action: action, Extra: extra, Phase: ph, Steps: raw, Context: contextPayload{
 		Prefix: c.Prefix, Name: c.Name, Version: c.Version, Keg: c.Keg, OS: c.OS, User: c.User, Token: c.Token,
-		Staged: c.Staged, Arch: c.Arch, AppDir: c.AppDir, Host: c.Host,
+		Staged: c.Staged, Arch: c.Arch, AppDir: c.AppDir, Host: c.Host, ScratchDir: scratchDir,
 	}}
 }
 
@@ -284,7 +287,13 @@ func (r *runner) runChild(action string, extra json.RawMessage, raw []json.RawMe
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }() //fsx:allow brew's Mktemp for the sandbox, outside the prefix
-	home, payloadPath, cleanup, err := r.scratch(r.payload(action, extra, raw, ph), tmp)
+	var scratchDir string
+	if c.cask() && c.Scratch != nil {
+		if scratchDir, err = c.Scratch.Dir(); err != nil {
+			return err
+		}
+	}
+	home, payloadPath, cleanup, err := r.scratch(r.payload(action, extra, raw, ph, scratchDir), tmp)
 	if err != nil {
 		return err
 	}
@@ -621,11 +630,6 @@ func (r *runner) profile(raw []json.RawMessage, ph phase, home, payloadPath, tmp
 	sb.AllowWritePath(tmp)
 	sb.AllowNetworkSubpath(tmp)
 	return sb, nil
-}
-
-func isDir(p string) bool {
-	fi, err := os.Stat(p)
-	return err == nil && fi.IsDir()
 }
 
 func (r *runner) writePaths(raw []json.RawMessage, ph phase) ([]string, error) {

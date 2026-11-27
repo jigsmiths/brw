@@ -3,7 +3,6 @@ package cask
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -51,9 +50,17 @@ func (in *Installer) stepContext(token, version, staged string) poststep.Context
 				in.sandboxWarnings = append(in.sandboxWarnings, m)
 			}
 		})
+	life := in.life
+	if life == nil {
+		life = &lifecycle{scratch: poststep.NewScratch(in.tempParent(), token)}
+	}
+	name := life.name
+	if name == "" {
+		name = token
+	}
 	return poststep.Context{
-		Sandbox: in.Sandbox, SandboxPolicy: policy,
-		Root: in.Root, Prefix: in.Where.Prefix, Name: token, Version: version, OS: in.Host.OS,
+		Sandbox: in.Sandbox, SandboxPolicy: policy, Scratch: life.scratch,
+		Root: in.Root, Prefix: in.Where.Prefix, Name: name, Version: version, OS: in.Host.OS,
 		User: os.Getenv("USER"), Log: in.Log, Err: poststep.OrDiscard(in.Warn), Token: token, Staged: staged, Arch: arch, AppDir: in.Where.AppDir,
 		Host: poststep.CurrentHost(in.Host.OS, in.Where.Home, in.Host.MacVersion),
 		Sudo: in.stepRunner(), Remove: in.gainPermissionsRemove,
@@ -72,12 +79,9 @@ func (in *Installer) stepRunner() sudo.Runner {
 	}
 }
 
-func (in *Installer) runSteps(ctx context.Context, kind, token, version, staged string, steps []json.RawMessage) error {
+func (in *Installer) runSteps(ctx context.Context, token, version, staged string, steps []json.RawMessage) error {
 	if len(steps) == 0 {
 		return nil
 	}
-	if err := poststep.Run(ctx, in.stepContext(token, version, staged), steps); err != nil {
-		return fmt.Errorf("%s: %s: %w", token, kind, err)
-	}
-	return nil
+	return poststep.Run(ctx, in.stepContext(token, version, staged), steps)
 }

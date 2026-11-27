@@ -123,6 +123,9 @@ func runChild(args []string, conn net.Conn, in *bufio.Reader, stdout, stderr io.
 		Log: stdout, Err: stderr, Token: cp.Token, Staged: cp.Staged, Arch: cp.Arch, AppDir: cp.AppDir, Host: cp.Host,
 		Sandbox: Unsandboxed,
 	}
+	if cp.ScratchDir != "" {
+		c.Scratch = ScratchAt(cp.ScratchDir)
+	}
 	if custom {
 		return action(context.Background(), c, p.Extra, stdout, stderr)
 	}

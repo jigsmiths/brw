@@ -2,19 +2,75 @@ package poststep
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // glob follows Ruby's Pathname.glob for * ? [..] {a,b} and **/: a dot name only
 // matches a pattern that has the dot too. A path without wildcards is returned as is.
 func (r *runner) glob(s pathSpec) ([]string, error) {
+	if s.Base == baseSearchPath || s.Base == baseDeprecatedPath {
+		if s.Base == baseDeprecatedPath {
+			r.warnOnce("Calling `base: :path` in an install steps block is deprecated! Use `base: :search_path` instead.")
+		}
+		return r.searchPath(r.expand(s.Path))
+	}
 	abs, err := r.resolve(s)
 	if err != nil {
 		return nil, err
 	}
-	if !strings.ContainsAny(abs, "?*[{") {
+	return globPattern(abs)
+}
+
+const (
+	baseSearchPath     = "search_path"
+	baseDeprecatedPath = "path"
+	globMagic          = "?*[{"
+)
+
+// searchPath lists the path under every directory of PATH, an empty entry meaning the working directory.
+func (r *runner) searchPath(path string) ([]string, error) {
+	dirs := strings.Split(os.Getenv("PATH"), string(os.PathListSeparator))
+	for len(dirs) > 0 && dirs[len(dirs)-1] == "" {
+		dirs = dirs[:len(dirs)-1]
+	}
+	var out []string
+	for _, dir := range dirs {
+		candidate := path
+		if !filepath.IsAbs(path) {
+			candidate = filepath.Join(dir, path)
+		}
+		if !strings.ContainsAny(candidate, globMagic) {
+			out = append(out, candidate)
+			continue
+		}
+		abs, err := filepath.Abs(candidate)
+		if err != nil {
+			return nil, err
+		}
+		matches, err := globPattern(abs)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, matches...)
+	}
+	return out, nil
+}
+
+var warned sync.Map
+
+// warnOnce is brew's opoo_once.
+func (r *runner) warnOnce(message string) {
+	if _, seen := warned.LoadOrStore(message, true); !seen {
+		r.warnf("%s", message)
+	}
+}
+
+func globPattern(abs string) ([]string, error) {
+	if !strings.ContainsAny(abs, globMagic) {
 		return []string{abs}, nil
 	}
 	root, pattern := splitGlob(abs)
