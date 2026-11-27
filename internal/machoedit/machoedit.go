@@ -1,262 +1,238 @@
-// Package machoedit rewrites library names in Mach-O files as brew does: a load
-// command is replaced in place and the file keeps its size.
+// Package machoedit edits Mach-O files as ruby-macho does for brew: thin and
+// universal files, both byte orders, both word sizes, in place, within the
+// space the linker left after the load commands.
 package machoedit
 
 import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"slices"
 )
 
-var (
-	ErrNotMachO    = errors.New("not a Mach-O file")
-	ErrUnsupported = errors.New("unsupported Mach-O layout")
-	ErrHeaderPad   = errors.New("not enough room in the Mach-O header")
-	ErrNotFound    = errors.New("not found in the Mach-O file")
-)
-
 const (
-	headerSize = 32 // mach_header_64
-
-	magic64 = 0xfeedfacf
-
-	mhExecute = 2
-	mhDylib   = 6
-	mhBundle  = 8
-
-	lcSegment64 = 0x19
-	lcIDDylib   = 0xd
-	lcRpath     = 0x8000001c
-
-	dylibHeader = 24 // dylib_command up to the name
-	rpathHeader = 12 // rpath_command up to the path
-
-	sZerofill            = 0x1
-	sThreadLocalZerofill = 0x12
+	fatHeaderSize = 8
+	fatArchSize32 = 20
+	fatArchSize64 = 32
+	// maxFatArchs is where ruby-macho decides a fat file is a Java class file.
+	maxFatArchs = 30
+	// fatOffsetLimit32 is the largest offset a fat_arch can hold.
+	fatOffsetLimit32 = 0xffffffff
 )
 
-var loadDylib = []uint32{0xc, 0x80000018, 0x8000001f, 0x20, 0x80000023}
-
-var le = binary.LittleEndian
-
-type command struct {
-	off, size int
-	cmd       uint32
+// Options are the keyword options of ruby-macho's edits.
+type Options struct {
+	// Strict makes a slice that cannot take the change fail the edit of a
+	// universal file; otherwise only a change no slice can take fails.
+	Strict bool
+	// Uniq changes or deletes every copy of a runtime path.
+	Uniq bool
+	// Last picks the last copy of a runtime path to delete, not the first.
+	Last bool
 }
 
+type fatArch struct {
+	cputype, cpusubtype uint32
+	offset, size        uint64
+	align               uint32
+}
+
+// File is a thin or universal Mach-O file, ruby-macho's MachOFile or FatFile.
 type File struct {
-	data []byte
-	cmds []command
+	name   string
+	raw    []byte
+	fat    bool
+	fat64  bool
+	archs  []fatArch
+	slices []*thin
 }
 
-// Parse reads the header and load commands. Universal files, 32 bit files and
-// big endian files are refused instead of being edited wrongly.
-func Parse(data []byte) (*File, error) {
+// Parse reads a Mach-O file. name is the path the file came from, which
+// ruby-macho puts in its errors and uses to name the code signature.
+func Parse(name string, data []byte) (*File, error) {
 	if len(data) < 4 {
-		return nil, ErrNotMachO
+		return nil, notMachO("File is too short to be a valid Mach-O")
 	}
-	switch magic := le.Uint32(data); magic {
-	case magic64:
-	case 0xbebafeca, 0xcafebabe, 0xbfbafeca, 0xcafebabf: // fat, either byte order
-		return nil, fmt.Errorf("%w: universal binary", ErrUnsupported)
-	case 0xfeedface, 0xcefaedfe, 0xcffaedfe:
-		return nil, fmt.Errorf("%w: 32 bit or big endian", ErrUnsupported)
-	default:
-		return nil, ErrNotMachO
+	magic := binary.BigEndian.Uint32(data)
+	f := &File{name: name, raw: data}
+	switch magic {
+	case fatMagic, fatMagic64:
+		f.fat, f.fat64 = true, magic == fatMagic64
+		return f, f.populateFat()
+	case magic32Little, magic64Little, magic32Big, magic64Big:
+		t, err := newThin(name, data)
+		if err != nil {
+			return nil, err
+		}
+		f.slices = []*thin{t}
+		return f, nil
 	}
-	if len(data) < headerSize {
-		return nil, ErrNotMachO
-	}
-	f := &File{data: data}
-	return f, f.populate()
+	return nil, notMachO("Unrecognized Mach-O magic: 0x%02x", magic)
 }
 
-func (f *File) populate() error {
-	ncmds, sizeofcmds := int(le.Uint32(f.data[16:])), int(le.Uint32(f.data[20:]))
-	if headerSize+sizeofcmds > len(f.data) {
-		return fmt.Errorf("%w: load commands run past the end of the file", ErrNotMachO)
+func (f *File) populateFat() error {
+	if len(f.raw) < fatHeaderSize {
+		return notMachO("File is too short to be a valid Mach-O")
 	}
-	f.cmds = f.cmds[:0]
-	off := headerSize
-	for range ncmds {
-		if off+8 > headerSize+sizeofcmds {
-			return fmt.Errorf("%w: truncated load commands", ErrNotMachO)
+	n := int(binary.BigEndian.Uint32(f.raw[4:]))
+	if n > maxFatArchs {
+		return notMachO("File is a Java class file")
+	}
+	if n == 0 {
+		return notMachO("Fat file has zero internal architectures")
+	}
+	each := fatArchSize32
+	if f.fat64 {
+		each = fatArchSize64
+	}
+	if fatHeaderSize+n*each > len(f.raw) {
+		return notMachO("File is too short to be a valid Mach-O")
+	}
+	f.archs, f.slices = nil, nil
+	be := binary.BigEndian
+	for i := range n {
+		b := f.raw[fatHeaderSize+i*each:]
+		a := fatArch{cputype: be.Uint32(b), cpusubtype: be.Uint32(b[4:]) &^ cpuSubtypeMask}
+		if f.fat64 {
+			a.offset, a.size, a.align = be.Uint64(b[8:]), be.Uint64(b[16:]), be.Uint32(b[24:])
+		} else {
+			a.offset, a.size, a.align = uint64(be.Uint32(b[8:])), uint64(be.Uint32(b[12:])), be.Uint32(b[16:])
 		}
-		size := int(le.Uint32(f.data[off+4:]))
-		if size < 8 || off+size > headerSize+sizeofcmds {
-			return fmt.Errorf("%w: bad load command size %d", ErrNotMachO, size)
+		f.archs = append(f.archs, a)
+		if a.offset > uint64(len(f.raw)) {
+			return notMachO("File is too short to be a valid Mach-O")
 		}
-		f.cmds = append(f.cmds, command{off: off, size: size, cmd: le.Uint32(f.data[off:])})
-		off += size
+		end := min(a.offset+a.size, uint64(len(f.raw)))
+		t, err := newThin("", bytes.Clone(f.raw[a.offset:end]))
+		if err != nil {
+			return err
+		}
+		f.slices = append(f.slices, t)
+		if t.cputype() != a.cputype || t.cpusubtype() != a.cpusubtype {
+			return notMachO("Mismatch between cputypes >> 0x%08x and 0x%08x\nand/or cpusubtypes >> 0x%08x and 0x%08x",
+				a.cputype, t.cputype(), a.cpusubtype, t.cpusubtype())
+		}
 	}
 	return nil
 }
 
-// Bytes returns the file contents, which edits change in place.
-func (f *File) Bytes() []byte { return f.data }
-
-func (f *File) IsDylib() bool { return le.Uint32(f.data[12:]) == mhDylib }
-
-func (f *File) IsExecutable() bool { return le.Uint32(f.data[12:]) == mhExecute }
-
-func (f *File) IsBundle() bool { return le.Uint32(f.data[12:]) == mhBundle }
-
-// str reads the string a load command points at with its offset field, which
-// is at 8 in both dylib_command and rpath_command.
-func (f *File) str(c command) string {
-	start := c.off + int(le.Uint32(f.data[c.off+8:]))
-	if start >= c.off+c.size {
-		return ""
+// Bytes returns the whole file with the edits made so far.
+func (f *File) Bytes() []byte {
+	if !f.fat {
+		return f.slices[0].data
 	}
-	end := c.off + c.size
-	s := f.data[start:end]
-	if i := bytes.IndexByte(s, 0); i >= 0 {
-		s = s[:i]
-	}
-	return string(s)
+	return f.raw
 }
 
-func (f *File) DylibID() (string, bool) {
-	if !f.IsDylib() {
-		return "", false
-	}
-	for _, c := range f.cmds {
-		if c.cmd == lcIDDylib {
-			return f.str(c), true
-		}
-	}
-	return "", false
-}
+func (f *File) canonical() *thin { return f.slices[0] }
 
+// IsDylib reports whether any image is a dynamic library.
+func (f *File) IsDylib() bool { return slices.ContainsFunc(f.slices, (*thin).isDylib) }
+
+// IsExecutable reports whether any image is an executable.
+func (f *File) IsExecutable() bool { return slices.ContainsFunc(f.slices, (*thin).isExecutable) }
+
+// IsBundle reports whether any image is a bundle.
+func (f *File) IsBundle() bool { return slices.ContainsFunc(f.slices, (*thin).isBundle) }
+
+// DylibID is the install name of the first image of a dynamic library.
+func (f *File) DylibID() (string, bool) { return f.canonical().dylibID() }
+
+// Dylibs lists the libraries linked, once each.
 func (f *File) Dylibs() []string {
 	var names []string
-	for _, c := range f.cmds {
-		if slices.Contains(loadDylib, c.cmd) {
-			if name := f.str(c); !slices.Contains(names, name) {
-				names = append(names, name)
+	for _, t := range f.slices {
+		for _, n := range t.linkedDylibs() {
+			if !slices.Contains(names, n) {
+				names = append(names, n)
 			}
 		}
 	}
 	return names
 }
 
+// Rpaths lists the runtime search paths, once each.
 func (f *File) Rpaths() []string {
 	var paths []string
-	for _, c := range f.cmds {
-		if c.cmd == lcRpath {
-			paths = append(paths, f.str(c))
+	for _, t := range f.slices {
+		for _, p := range t.rpaths() {
+			if !slices.Contains(paths, p) {
+				paths = append(paths, p)
+			}
 		}
 	}
 	return paths
 }
 
-func (f *File) ChangeID(name string) error {
-	if !f.IsDylib() {
-		return fmt.Errorf("%w: not a dylib", ErrNotFound)
+// each runs an edit on every image like ruby-macho's each_macho.
+func (f *File) each(o Options, edit func(*thin) error) error {
+	if !f.fat {
+		return edit(f.slices[0])
 	}
-	for _, c := range f.cmds {
-		if c.cmd == lcIDDylib {
-			return f.replace(c, f.dylibCommand(c, name))
-		}
-	}
-	return fmt.Errorf("%w: no dylib id", ErrNotFound)
-}
-
-// ChangeInstallName replaces the first load command for the library old.
-func (f *File) ChangeInstallName(old, name string) error {
-	for _, c := range f.cmds {
-		if slices.Contains(loadDylib, c.cmd) && f.str(c) == old {
-			return f.replace(c, f.dylibCommand(c, name))
-		}
-	}
-	return fmt.Errorf("%w: %s", ErrNotFound, old)
-}
-
-// ChangeRpath replaces the first rpath equal to old.
-func (f *File) ChangeRpath(old, path string) error {
-	for _, c := range f.cmds {
-		if c.cmd == lcRpath && f.str(c) == old {
-			return f.replace(c, command2(lcRpath, rpathHeader, path, nil))
-		}
-	}
-	return fmt.Errorf("%w: %s", ErrNotFound, old)
-}
-
-// DeleteRpath removes the first rpath equal to path, as install_name_tool
-// -delete_rpath does.
-func (f *File) DeleteRpath(path string) error {
-	for _, c := range f.cmds {
-		if c.cmd == lcRpath && f.str(c) == path {
-			le.PutUint32(f.data[16:], le.Uint32(f.data[16:])-1) // before replace parses the commands again
-			return f.replace(c, nil)
-		}
-	}
-	return fmt.Errorf("%w: %s", ErrNotFound, path)
-}
-
-// dylibCommand builds a command like c, of the same kind and with the same
-// timestamp and versions, that names a different library.
-func (f *File) dylibCommand(c command, name string) []byte {
-	return command2(c.cmd, dylibHeader, name, f.data[c.off+12:c.off+24])
-}
-
-// command2 serializes a command: cmd, size, string offset, the fixed fields,
-// then the string and zeros up to a multiple of 8.
-func command2(cmd uint32, header int, s string, fixed []byte) []byte {
-	size := (header + len(s) + 1 + 7) &^ 7
-	b := make([]byte, size)
-	le.PutUint32(b[0:], cmd)
-	le.PutUint32(b[4:], uint32(size))
-	le.PutUint32(b[8:], uint32(header))
-	copy(b[12:], fixed)
-	copy(b[header:], s)
-	return b
-}
-
-// replace swaps a command for new bytes, shifting the commands behind it and
-// padding or consuming the zeros after the last command. The file keeps its size.
-func (f *File) replace(c command, repl []byte) error {
-	sizeofcmds := int(le.Uint32(f.data[20:]))
-	newSize := sizeofcmds - c.size + len(repl)
-	if headerSize+newSize > f.lowFileoff() {
-		return fmt.Errorf("%w: need %d bytes of load commands", ErrHeaderPad, newSize)
-	}
-	end := headerSize + sizeofcmds
-	tail := bytes.Clone(f.data[c.off+c.size : end])
-	copy(f.data[c.off:], repl)
-	copy(f.data[c.off+len(repl):], tail)
-	clear(f.data[headerSize+newSize : max(end, headerSize+newSize)])
-	le.PutUint32(f.data[20:], uint32(newSize))
-	return f.populate()
-}
-
-// lowFileoff is the lowest file offset of any section or of any segment that
-// has none, which is where the load commands must stop.
-func (f *File) lowFileoff() int {
-	low := len(f.data)
-	for _, c := range f.cmds {
-		if c.cmd != lcSegment64 || c.size < 72 {
+	var errs []error
+	for i, t := range f.slices {
+		err := edit(t)
+		var rec recoverable
+		if !errors.As(err, &rec) {
+			if err != nil {
+				return err
+			}
 			continue
 		}
-		fileoff, filesize, nsects := le.Uint64(f.data[c.off+40:]), le.Uint64(f.data[c.off+48:]), int(le.Uint32(f.data[c.off+64:]))
-		if nsects == 0 && fileoff > 0 && filesize > 0 && fileoff < uint64(low) {
-			low = int(fileoff)
+		err = rec.withSlice(i)
+		if o.Strict {
+			return err
 		}
-		for i := range nsects {
-			s := c.off + 72 + i*80
-			if s+80 > c.off+c.size {
-				break
-			}
-			size, offset, typ := le.Uint64(f.data[s+40:]), le.Uint32(f.data[s+48:]), le.Uint32(f.data[s+64:])&0xff
-			if size == 0 || typ == sZerofill || typ == sThreadLocalZerofill {
-				continue
-			}
-			if int(offset) < low {
-				low = int(offset)
-			}
-		}
+		errs = append(errs, err)
 	}
-	return low
+	if len(errs) == len(f.slices) {
+		return errs[0]
+	}
+	return nil
+}
+
+func (f *File) sync() {
+	if !f.fat {
+		return
+	}
+	for i, t := range f.slices {
+		copy(f.raw[f.archs[i].offset:], t.data)
+	}
+}
+
+func (f *File) edit(o Options, edit func(*thin) error) error {
+	if err := f.each(o, edit); err != nil {
+		return err
+	}
+	f.sync()
+	return nil
+}
+
+// ChangeID sets the install name of a dynamic library. A file that is not one
+// is left as it is, as in ruby-macho.
+func (f *File) ChangeID(id string, o Options) error {
+	if slices.ContainsFunc(f.slices, func(t *thin) bool { return !t.isDylib() }) {
+		return nil
+	}
+	return f.edit(o, func(t *thin) error { return t.changeID(id) })
+}
+
+// ChangeInstallName replaces the first load command that names old.
+func (f *File) ChangeInstallName(old, name string, o Options) error {
+	return f.edit(o, func(t *thin) error { return t.changeInstallName(old, name) })
+}
+
+// ChangeRpath replaces a runtime path, at the place of its first copy.
+func (f *File) ChangeRpath(old, path string, o Options) error {
+	return f.edit(o, func(t *thin) error { return t.changeRpath(old, path, o) })
+}
+
+// AddRpath appends a runtime path.
+func (f *File) AddRpath(path string, o Options) error {
+	return f.edit(o, func(t *thin) error { return t.addRpath(path) })
+}
+
+// DeleteRpath removes a runtime path.
+func (f *File) DeleteRpath(path string, o Options) error {
+	return f.edit(o, func(t *thin) error { return t.deleteRpath(path, o) })
 }

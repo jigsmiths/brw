@@ -95,16 +95,6 @@ func (r *runner) chmod(abs string, perm fs.FileMode) error {
 	return os.Chmod(abs, perm) //fsx:allow brew's FileUtils.chmod on a path the step named
 }
 
-func (r *runner) overwrite(abs string, data []byte, perm fs.FileMode) error {
-	if _, ok := r.within(abs); !ok {
-		return os.WriteFile(abs, data, perm) //fsx:allow brew's in place rewrite of a path the step named
-	}
-	if err := r.removeAny(abs); err != nil {
-		return err
-	}
-	return r.writeFile(abs, data, perm)
-}
-
 func (r *runner) removeAny(abs string) error {
 	fi, err := os.Lstat(abs)
 	if err != nil || fi.IsDir() {

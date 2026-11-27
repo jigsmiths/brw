@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -45,7 +46,7 @@ func MachO(root *fsx.Root, keg string, files []string, loc Locations) ([]string,
 		if err != nil {
 			return nil, err
 		}
-		f, err := machoedit.Parse(data)
+		f, err := machoedit.Parse(file, data)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", rel, err)
 		}
@@ -67,7 +68,7 @@ func MachO(root *fsx.Root, keg string, files []string, loc Locations) ([]string,
 func relocateFile(f *machoedit.File, loc Locations) (changed bool, err error) {
 	if id, ok := f.DylibID(); ok {
 		if name, ok := loc.relocatedName(id); ok {
-			if err := f.ChangeID(name); err != nil {
+			if err := f.ChangeID(name, lenient); err != nil {
 				return false, err
 			}
 			changed = true
@@ -75,7 +76,7 @@ func relocateFile(f *machoedit.File, loc Locations) (changed bool, err error) {
 	}
 	for _, old := range f.Dylibs() {
 		if name, ok := loc.relocatedName(old); ok {
-			if err := f.ChangeInstallName(old, name); err != nil {
+			if err := f.ChangeInstallName(old, name, lenient); err != nil {
 				return false, err
 			}
 			changed = true
@@ -83,7 +84,7 @@ func relocateFile(f *machoedit.File, loc Locations) (changed bool, err error) {
 	}
 	for _, old := range f.Rpaths() {
 		if name, ok := loc.relocatedName(old); ok {
-			if err := f.ChangeRpath(old, name); err != nil {
+			if err := f.ChangeRpath(old, name, lenient); err != nil {
 				return false, err
 			}
 			changed = true
@@ -103,13 +104,81 @@ func execCodesign(args ...string) ([]byte, error) {
 	return exec.Command("codesign", args...).CombinedOutput()
 }
 
-// Codesign signs edited files again. Apple Silicon rejects bad signatures, so
-// every file is signed; on Intel only invalid ones are, as in brew.
-func Codesign(root *fsx.Root, keg string, files []string) error {
-	return signStaged(root, keg, files, runtime.GOARCH == "arm64", execCodesign)
+// SignFailures are what brew reports and goes on from: the install does not
+// fail because a file could not be signed.
+type SignFailures []string
+
+func (s SignFailures) Error() string { return strings.Join(s, "\n") }
+
+func signFailure(file, reason string) string {
+	return fmt.Sprintf("Failed applying an ad-hoc signature to %s:\n%s", file, strings.TrimSpace(reason))
 }
 
-func signStaged(root *fsx.Root, keg string, rels []string, arm bool, run runner) (err error) {
+// Codesign signs edited files again. Apple Silicon rejects bad signatures, so
+// every file is signed in process, as brew does with ruby-macho; on Intel only
+// invalid ones are, with codesign.
+func Codesign(root *fsx.Root, keg string, files []string) error {
+	if runtime.GOARCH == "arm64" {
+		return signAdhoc(root, keg, files)
+	}
+	return signStaged(root, keg, files, execCodesign)
+}
+
+func signAdhoc(root *fsx.Root, keg string, rels []string) error {
+	var mu sync.Mutex
+	var failures SignFailures
+	var rest []error
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, runtime.NumCPU())
+	for _, rel := range rels {
+		wg.Go(func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			failure, err := signFile(root, path.Join(keg, rel))
+			mu.Lock()
+			defer mu.Unlock()
+			if failure != "" {
+				failures = append(failures, failure)
+			}
+			if err != nil {
+				rest = append(rest, err)
+			}
+		})
+	}
+	wg.Wait()
+	slices.Sort(failures)
+	if len(rest) != 0 {
+		return errors.Join(rest...)
+	}
+	if len(failures) != 0 {
+		return failures
+	}
+	return nil
+}
+
+// signFile returns what brew reports when the file cannot be signed, and an
+// error for anything that is not about the file's contents.
+func signFile(root *fsx.Root, file string) (failure string, err error) {
+	data, err := root.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	abs, err := root.Abs(file)
+	if err != nil {
+		return "", err
+	}
+	m, err := machoedit.Parse(abs, data)
+	if err != nil {
+		// MachO.codesign! names the file and what stopped it when it cannot open it.
+		return signFailure(abs, fmt.Sprintf("%s: signing failed: %s", abs, err)), nil
+	}
+	if err := m.Codesign(); err != nil {
+		return signFailure(abs, err.Error()), nil
+	}
+	return "", root.Rewrite(file, m.Bytes())
+}
+
+func signStaged(root *fsx.Root, keg string, rels []string, run runner) (err error) {
 	byAbs := map[string]string{}
 	links := map[string][]string{}
 	abs := make([]string, 0, len(rels))
@@ -135,7 +204,7 @@ func signStaged(root *fsx.Root, keg string, rels []string, arm bool, run runner)
 		byAbs[p] = file
 		abs = append(abs, p)
 	}
-	if err := codesign(abs, arm, run, func(p string) error { return newInode(root, byAbs[p]) }); err != nil {
+	if err := codesign(abs, run, func(p string) error { return newInode(root, byAbs[p]) }); err != nil {
 		return err
 	}
 	return relink(root, links)
@@ -210,17 +279,15 @@ func newInode(root *fsx.Root, file string) error {
 
 func signArgs(files ...string) []string { return append(append([]string{}, signFlags...), files...) }
 
-func codesign(files []string, arm bool, run runner, refresh func(file string) error) error {
-	if !arm {
-		var invalid []string
-		for _, f := range files {
-			out, err := run("--verify", f)
-			if err != nil && invalidSignature.Match(out) {
-				invalid = append(invalid, f)
-			}
+func codesign(files []string, run runner, refresh func(file string) error) error {
+	var invalid []string
+	for _, f := range files {
+		out, err := run("--verify", f)
+		if err != nil && invalidSignature.Match(out) {
+			invalid = append(invalid, f)
 		}
-		files = invalid
 	}
+	files = invalid
 
 	var batches [][]string
 	for start := 0; start < len(files); start += signBatch {
@@ -244,6 +311,7 @@ func codesign(files []string, arm bool, run runner, refresh func(file string) er
 	wg.Wait()
 
 	var errs []error
+	var failures SignFailures
 	for _, f := range retry {
 		if _, err := run(signArgs(f)...); err == nil {
 			continue
@@ -253,8 +321,14 @@ func codesign(files []string, arm bool, run runner, refresh func(file string) er
 			continue
 		}
 		if out, err := run(signArgs(f)...); err != nil {
-			errs = append(errs, fmt.Errorf("signing %s: %w: %s", f, err, strings.TrimSpace(string(out))))
+			failures = append(failures, signFailure(f, string(out)))
 		}
 	}
-	return errors.Join(errs...)
+	if len(errs) != 0 {
+		return errors.Join(errs...)
+	}
+	if len(failures) != 0 {
+		return failures
+	}
+	return nil
 }
