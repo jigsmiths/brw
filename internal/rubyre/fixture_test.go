@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -119,6 +120,44 @@ func checkFixtures(t *testing.T, cases []fixtureCase, exactErrors bool) {
 
 func TestRubyCases(t *testing.T) {
 	checkFixtures(t, loadFixtures(t, "testdata/ruby_cases.jsonl"), true)
+}
+
+func TestRubySplit(t *testing.T) {
+	f, err := os.Open("testdata/ruby_split.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	type splitCase struct {
+		P    string   `json:"p"`
+		O    int      `json:"o"`
+		In   string   `json:"in"`
+		Want []string `json:"want"`
+		Err  string   `json:"err"`
+	}
+	sc := bufio.NewScanner(f)
+	n := 0
+	for sc.Scan() {
+		var c splitCase
+		if err := json.Unmarshal(sc.Bytes(), &c); err != nil {
+			t.Fatal(err)
+		}
+		n++
+		re, err := Compile(c.P, Options(c.O))
+		if err != nil {
+			if c.Err == "" {
+				t.Errorf("/%s/ split %q: %v, want %q", c.P, c.In, err, c.Want)
+			}
+			continue
+		}
+		got, err := re.Split(c.In)
+		if err != nil || c.Err != "" || !slices.Equal(got, c.Want) {
+			t.Errorf("/%s/%d split %q = %q, %v; want %q %s", c.P, c.O, c.In, got, err, c.Want, c.Err)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no split cases")
+	}
 }
 
 func TestRubyFuzzSample(t *testing.T) {

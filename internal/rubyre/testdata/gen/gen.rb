@@ -139,7 +139,29 @@ class Fuzz
   end
 end
 
+SPLIT_PATTERNS = ['', ',', '\s*', '\s+', '(,)', '(?<=a)', '(?=b)', 'x*', '\b', '(a)|(b)', '[,;]', '\d', ' ',
+                  '(?:,|;)\s*', '^', '$', '\n', '(?<!a)b', 'é', 'ab*', '(\d)(\w)?', '(?<n>a)', 'a|', '\A', '\z', '(?=)']
+SPLIT_TEXTS = ['', 'a,b,,c,,', 'abc', ' a  b ', '1a2b3', "x\ny\n", 'aXbxc', 'éaé', ',', 'aab', 'abab', 'a;b, c']
+
+def split_cases
+  SPLIT_PATTERNS.each do |p|
+    [0, 1].each do |o|
+      SPLIT_TEXTS.each do |text|
+        c = { p: p, o: o, in: text }
+        res = begin
+          { want: text.split(Regexp.new(p, o)) }
+        rescue StandardError => e
+          { err: "#{e.class}: #{e.message}" }
+        end
+        puts JSON.generate(c.merge(res))
+      end
+    end
+  end
+end
+
 case ARGV[0]
+when "split"
+  split_cases
 when "cases"
   CASES.each { |c| emit(c) }
 when "fuzz"
