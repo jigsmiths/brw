@@ -244,7 +244,7 @@ func TestChildErrorsAreCollectedForTheParent(t *testing.T) {
 		_, err := fmt.Fprintf(c.conn, "%s\n", report)
 		return err
 	})
-	if err := childError(res.errData); err == nil || err.Error() != "An exception occurred within a child process:\nRuntimeError: boom" {
+	if err := childError(res.errData); err == nil || err.Error() != "An exception occurred within a child process:\n  RuntimeError: boom" {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -336,10 +336,11 @@ func TestFormulaChildEnvironmentMirrorsBrew(t *testing.T) {
 	t.Setenv("PATH", "/ignored")
 	t.Setenv("CURL_HOME", "")
 	t.Setenv("MY_SECRET_TOKEN", "x")
-	env := f.runner().childEnv("/home", "/tmp/sb", "/tmp/sb/socket")
+	t.Setenv(messageChannelEnv, "1")
+	env := f.runner().childEnv("/home", "/tmp/sb", "/tmp/sb/socket", false)
 	has := func(kv string) bool { return slices.Contains(env, kv) }
 	for _, want := range []string{
-		"HOME=/home", "TMPDIR=/tmp/sb", "TEMP=/tmp/sb", "TMP=/tmp/sb", "HOMEBREW_TEMP=/tmp/sb",
+		"HOMEBREW_NO_BOOTSNAP=1", "HOME=/home", "TMPDIR=/tmp/sb", "TEMP=/tmp/sb", "TMP=/tmp/sb", "HOMEBREW_TEMP=/tmp/sb",
 		"_JAVA_OPTIONS=-Duser.home=/cache/java_cache -Djava.io.tmpdir=/tmp/sb",
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GOENV=off", "PIP_CONFIG_FILE=/dev/null",
 		"NPM_CONFIG_USERCONFIG=/dev/null", "CURL_HOME=", "PYTHONDONTWRITEBYTECODE=1", "XDG_CONFIG_HOME=/home/.config",
@@ -351,7 +352,7 @@ func TestFormulaChildEnvironmentMirrorsBrew(t *testing.T) {
 		}
 	}
 	for _, e := range env {
-		if strings.HasPrefix(e, "HOMEBREW_PATH=") || strings.HasPrefix(e, "MY_SECRET_TOKEN=") {
+		if strings.HasPrefix(e, "HOMEBREW_PATH=") || strings.HasPrefix(e, "MY_SECRET_TOKEN=") || strings.HasPrefix(e, messageChannelEnv+"=") {
 			t.Errorf("the child inherited %s", e)
 		}
 	}
@@ -363,17 +364,34 @@ func TestFormulaChildEnvironmentMirrorsBrew(t *testing.T) {
 
 func TestCaskChildEnvironmentHasOnlyWhatCaskArtifactRbSets(t *testing.T) {
 	f := newSandboxFixture(t)
-	env := f.runner().childEnv("/home", "/tmp/sb", "/tmp/sb/socket")
+	t.Setenv(messageChannelEnv, "inherited")
+	env := f.runner().childEnv("/home", "/tmp/sb", "/tmp/sb/socket", true)
 	for _, unwanted := range []string{"GOENV=off", "GIT_TERMINAL_PROMPT=0"} {
 		if slices.Contains(env, unwanted) {
 			t.Errorf("a cask child has %s", unwanted)
 		}
 	}
-	for _, want := range []string{"HOME=/home", "TMPDIR=/tmp/sb", "HOMEBREW_CHILD_MESSAGE_CHANNEL=1"} {
+	for _, want := range []string{"HOMEBREW_NO_BOOTSNAP=1", "HOME=/home", "TMPDIR=/tmp/sb", "HOMEBREW_CHILD_MESSAGE_CHANNEL=1"} {
 		if !slices.Contains(env, want) {
 			t.Errorf("a cask child lacks %s", want)
 		}
 	}
+	if n := countPrefix(env, messageChannelEnv+"="); n != 1 {
+		t.Errorf("the message channel is set %d times", n)
+	}
+}
+
+func TestACaskChildHasAMessageChannelOnlyForPrivilegedSteps(t *testing.T) {
+	f := newSandboxFixture(t)
+	t.Setenv(messageChannelEnv, "inherited")
+	env := f.runner().childEnv("/home", "/tmp/sb", "/tmp/sb/socket", false)
+	if n := countPrefix(env, messageChannelEnv+"="); n != 0 {
+		t.Errorf("a cask child without privileged steps has the message channel set: %q", env)
+	}
+}
+
+func countPrefix(env []string, prefix string) int {
+	return len(slices.DeleteFunc(slices.Clone(env), func(kv string) bool { return !strings.HasPrefix(kv, prefix) }))
 }
 
 func TestPostinstallNetworkFollowsBrewsEnvironmentOverride(t *testing.T) {

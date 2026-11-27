@@ -60,6 +60,7 @@ type Action func(ctx context.Context, c Context, extra json.RawMessage, stdout, 
 type Actions map[string]Action
 
 func ChildMain(args []string, stdout, stderr io.Writer, actions Actions) int {
+	niceSelf()
 	conn, in, err := dialParent()
 	if err != nil {
 		ui.Error(stderr, err)

@@ -17,20 +17,29 @@ func TestIoctlRequestsMatchTheSDKHeaders(t *testing.T) {
 	}
 }
 
-func TestTerminalSizeIsKnownOrSaysItIsNot(t *testing.T) {
+func TestAFailingTputSetsTheSizeToZeroAsBrewDoes(t *testing.T) {
 	old := tputNumber
-	tputNumber = func(string) (uint16, bool) { return 0, false }
 	t.Cleanup(func() { tputNumber = old })
-	if ws, known := sizeFromTput(); known || ws != (winsize{}) {
-		t.Errorf("sizeFromTput = %+v, %v, want unknown", ws, known)
+	tputNumber = func(string) uint16 { return 0 }
+	if ws := sizeFromTput(); ws != (winsize{}) {
+		t.Errorf("sizeFromTput = %+v, want 0 by 0", ws)
 	}
-	tputNumber = func(capability string) (uint16, bool) {
+	tputNumber = func(capability string) uint16 {
 		if capability == "lines" {
-			return 24, true
+			return 24
 		}
-		return 80, true
+		return 80
 	}
-	if ws, known := sizeFromTput(); !known || ws.rows != 24 || ws.cols != 80 {
-		t.Errorf("sizeFromTput = %+v, %v", ws, known)
+	if ws := sizeFromTput(); ws.rows != 24 || ws.cols != 80 {
+		t.Errorf("sizeFromTput = %+v", ws)
+	}
+}
+
+func TestTputOutputIsReadAsRubyReadsAnInteger(t *testing.T) {
+	// The size is packed into a 16 bit field, so a number too big or small wraps.
+	for out, want := range map[string]uint16{"24\n": 24, "  80 ": 80, "": 0, "abc": 0, "12abc": 12, "-5": 65531, "70000": 4464} {
+		if got := rubyToI(out); got != want {
+			t.Errorf("rubyToI(%q) = %d, want %d", out, got, want)
+		}
 	}
 }

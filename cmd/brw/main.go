@@ -13,6 +13,7 @@ import (
 
 	"github.com/jigsmiths/brw/internal/api"
 	"github.com/jigsmiths/brw/internal/cellar"
+	"github.com/jigsmiths/brw/internal/debrew"
 	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/install"
 	"github.com/jigsmiths/brw/internal/platform"
@@ -95,6 +96,8 @@ type env struct {
 	clipboardBroken       func() bool
 	termWidth             func() int
 	quiet, verbose, debug bool
+	keepTmp               bool
+	stdin                 io.Reader // os.Stdin when nil
 	takeOwnership         func(paths []string, group string, sticky bool) error
 	userExists            func(name string) bool
 }
@@ -125,11 +128,20 @@ func main() {
 	os.Exit(exitStatus(os.Stderr, run(e, os.Args[1], os.Args[2:])))
 }
 
-func exitStatus(w io.Writer, err error) int {
+const interruptedExit = 130
+
+func exitStatus(stderr io.Writer, err error) int {
 	if err == nil {
 		return 0
 	}
-	ui.Error(w, err)
+	if exit, ok := errors.AsType[debrew.ExitError](err); ok {
+		return exit.Code
+	}
+	if errors.Is(err, poststep.ErrInterrupted) {
+		_, _ = fmt.Fprintln(stderr)
+		return interruptedExit
+	}
+	ui.Error(stderr, err)
 	return 1
 }
 

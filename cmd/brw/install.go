@@ -40,12 +40,15 @@ func installCommand(e *env, args []string) error {
 	fs.BoolVar(&force, "f", false, "when installing casks, overwrite existing files")
 	head := fs.Bool("HEAD", false, "install a formula's HEAD version, built from its repository")
 	trace := traceFlags(fs)
+	keepTmp := keepTmpFlag(fs)
 	names, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
+	e.setTracing(*trace)
+	e.keepTmp = *keepTmp
 	if len(names) == 0 {
-		return errors.New("usage: brw install [--formula|--cask] [--HEAD] [--force] [--adopt] [--appdir=DIR] [--keyboard-layoutdir=DIR] [--verbose] [--debug] [--dry-run] NAME [NAME ...]")
+		return errors.New("usage: brw install [--formula|--cask] [--HEAD] [--force] [--adopt] [--appdir=DIR] [--keyboard-layoutdir=DIR] [--verbose] [--debug] [--keep-tmp] [--dry-run] NAME [NAME ...]")
 	}
 	formulaOnly, caskOnly, err := kinds()
 	if err != nil {
@@ -418,6 +421,7 @@ func runInstall(e *env, root *fsx.Root, prefix, downloads string, plan *install.
 		Log:     e.out,
 		User:    os.Getenv("USER"),
 		Sandbox: poststep.Sandboxed,
+		Stdin:   e.input(), Verbose: e.verbose, Debug: e.debug, KeepTmp: e.keepTmp, Debrew: e.debrew(),
 
 		SBOMCreator: sbomCreator(),
 	}
