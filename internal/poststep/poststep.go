@@ -498,6 +498,14 @@ func (r *runner) logf(format string, args ...any) {
 	}
 }
 
+// subject is what brew prints for the formula or cask the steps belong to.
+func (r *runner) subject() string {
+	if r.c.cask() {
+		return r.c.Token
+	}
+	return r.c.Name
+}
+
 // warnf is brew's opoo.
 func (r *runner) warnf(format string, args ...any) { ui.Warningf(r.c.Err, format, args...) }
 

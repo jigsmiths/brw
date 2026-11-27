@@ -1,20 +1,19 @@
 package poststep
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/jigsmiths/brw/internal/sudo"
 )
+
+const chmodPath = "chmod"
 
 func (r *runner) setPermissions(s step) error {
 	var paths []string
@@ -39,11 +38,8 @@ func (r *runner) setPermissions(s step) error {
 	}
 	args = append(args, "--", s.Permissions)
 	args = append(args, paths...)
-	out, err := exec.Command("chmod", args...).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("chmod %s: %w: %s", s.Permissions, err, strings.TrimSpace(string(out)))
-	}
-	return nil
+	_, err := r.commandOutput(chmodPath, args...)
+	return err
 }
 
 // run has no sandbox: the command gets the user's rights, so it is as trusted as the bottle.
@@ -81,35 +77,14 @@ func (r *runner) run(s step) error {
 		}
 		b, err := os.ReadFile(in)
 		if err != nil {
-			return err
+			return rubyErr(err, "rb_sysopen", in)
 		}
 		input = string(b)
 	}
 	if s.Sudo == sudoAlways {
-		return r.runWithSudo(s, sudo.Command{Exe: program, Args: args, Env: env, Input: input, Dir: dir})
+		return r.runCommandStep(s, sudo.Command{Exe: program, Args: args, Env: env, Input: input, Dir: dir}, sudo.Sudo)
 	}
-	cmd := exec.Command(program, args...)
-	cmd.Env = append(os.Environ(), env...)
-	cmd.Dir = dir
-	if s.StdinPath != nil {
-		cmd.Stdin = strings.NewReader(input)
-	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err = cmd.Run()
-	if s.PrintStdout && r.c.Log != nil {
-		_, _ = r.c.Log.Write(stdout.Bytes())
-	}
-	if w := r.stderr(); !s.SuppressStderr && w != nil {
-		_, _ = w.Write(stderr.Bytes())
-	}
-	if err != nil {
-		if s.AllowFailure {
-			return nil
-		}
-		return fmt.Errorf("%s: %w: %s", program, err, strings.TrimSpace(stderr.String()))
-	}
-	return r.captureStdout(s, stdout.String())
+	return r.runCommandStep(s, sudo.Command{Exe: program, Args: args, Env: env, Input: input, Dir: dir}, sudo.User)
 }
 
 var environmentName = regexp.MustCompile(`^[A-Za-z_]\w*$`)
@@ -125,8 +100,8 @@ func (r *runner) environment(s step) ([]string, error) {
 	return env, nil
 }
 
-func (r *runner) runWithSudo(s step, c sudo.Command) error {
-	c.Privilege, c.MustSucceed = sudo.Sudo, !s.AllowFailure
+func (r *runner) runCommandStep(s step, c sudo.Command, privilege sudo.Privilege) error {
+	c.Privilege, c.MustSucceed = privilege, !s.AllowFailure
 	if s.PrintStdout {
 		c.Stdout = r.c.Log
 	}
@@ -134,11 +109,21 @@ func (r *runner) runWithSudo(s step, c sudo.Command) error {
 	if s.SuppressStderr {
 		c.Stderr = io.Discard
 	}
-	res, err := r.sudoCommand(c)
+	run := r.sudoCommand
+	if privilege == sudo.User {
+		run = r.userCommand
+	}
+	res, err := run(c)
 	if err != nil || res.Failed {
 		return err
 	}
 	return r.captureStdout(s, res.Stdout)
+}
+
+// userCommand runs a step's command as the user, whatever runner the context has for the privileged ones.
+func (r *runner) userCommand(c sudo.Command) (sudo.Result, error) {
+	c.Secrets = sudo.SensitiveValues()
+	return sudo.Exec(r.ctx, c)
 }
 
 func (r *runner) stderr() io.Writer {

@@ -233,6 +233,17 @@ func TestRemoveNeverFailsWithoutSudo(t *testing.T) {
 	}
 }
 
+func TestRemoveRecursiveDotStarEmptiesTheDirectory(t *testing.T) {
+	f := newFixture(t)
+	f.write("var/d/a", "", 0o644)
+	f.write("var/d/.h", "", 0o644)
+	f.write("var/d/sub/x", "", 0o644)
+	f.mustRun(`[{"type":"remove","recursive":true,"paths":[{"path":"` + f.abs("var/d/.*") + `"}]}]`)
+	if !f.exists("var/d") || f.exists("var/d/a") || f.exists("var/d/.h") || f.exists("var/d/sub") {
+		t.Error("rm_rf of d/. removes what is in d and nothing else")
+	}
+}
+
 func TestSymlinkSourceGlobWithoutWildcardsLinksAMissingSource(t *testing.T) {
 	f := newFixture(t)
 	f.mustRun(`[{"type":"symlink","source_glob":true,"source":{"path":"` + f.abs("var/missing") + `"},"target":{"path":"` + f.abs("var/link") + `"}}]`)

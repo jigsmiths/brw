@@ -128,8 +128,17 @@ func (r *runner) mkdir(abs string) error {
 // rmF is FileUtils.rm_f: it never fails.
 func (r *runner) rmF(abs string) { _ = r.removeAny(abs) }
 
-// rmRF is FileUtils.rm_rf: it never fails.
-func (r *runner) rmRF(abs string) { _ = r.removeTree(abs) }
+// rmRF is FileUtils.rm_rf: it never fails. A path that ends in "." is emptied, as it cannot be removed.
+func (r *runner) rmRF(abs string) {
+	if !strings.HasSuffix(abs, string(filepath.Separator)+".") {
+		_ = r.removeTree(abs)
+		return
+	}
+	entries, _ := os.ReadDir(abs)
+	for _, e := range entries {
+		_ = r.removeTree(filepath.Join(abs, e.Name()))
+	}
+}
 
 // fileSymlink is File.symlink.
 func (r *runner) fileSymlink(text, dest string) error {

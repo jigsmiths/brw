@@ -241,7 +241,7 @@ func (r *runner) setOwnership(s step) error {
 				"Then run this command again.\n", p)
 		}
 	}
-	r.logf("==> Changing ownership of paths required by %s...", r.c.Name)
+	r.logf("==> Changing ownership of paths required by %s...", r.subject())
 	var args []string
 	if !s.NonRecursive {
 		args = append(args, "-R")

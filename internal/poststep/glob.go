@@ -9,8 +9,7 @@ import (
 	"sync"
 )
 
-// glob follows Ruby's Pathname.glob for * ? [..] {a,b} and **/: a dot name only
-// matches a pattern that has the dot too. A path without wildcards is returned as is.
+// glob is brew's expand_path_glob: a path without wildcards is returned whether it is there or not.
 func (r *runner) glob(s pathSpec) ([]string, error) {
 	if s.Base == baseSearchPath || s.Base == baseDeprecatedPath {
 		if s.Base == baseDeprecatedPath {
@@ -22,7 +21,7 @@ func (r *runner) glob(s pathSpec) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return globPattern(abs)
+	return globPattern(abs), nil
 }
 
 const (
@@ -51,11 +50,7 @@ func (r *runner) searchPath(path string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		matches, err := globPattern(abs)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, matches...)
+		out = append(out, globPattern(abs)...)
 	}
 	return out, nil
 }
@@ -69,106 +64,192 @@ func (r *runner) warnOnce(message string) {
 	}
 }
 
-func globPattern(abs string) ([]string, error) {
+// globPattern is Pathname.glob for an absolute pattern: braces first, then a walk that reads a directory only
+// where a component has a wildcard. A name with a leading dot matches only a component that starts with a dot,
+// `**/` stops at hidden directories and symlinks, a bare `**` is a `*`, and a trailing slash keeps the directories.
+func globPattern(abs string) []string {
 	if !strings.ContainsAny(abs, globMagic) {
-		return []string{abs}, nil
-	}
-	root, pattern := splitGlob(abs)
-	re, err := globRegexp(pattern)
-	if err != nil {
-		return nil, err
+		return []string{abs}
 	}
 	var out []string
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || p == root {
-			return nil
-		}
-		rel, _ := filepath.Rel(root, p)
-		rel = filepath.ToSlash(rel)
-		if hiddenOnlyByWildcard(rel, pattern) {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if re.MatchString(rel) {
-			out = append(out, p)
-		}
-		return nil
-	})
-	return out, nil
+	for _, pattern := range expandBraces(abs) {
+		out = append(out, globWalk(pattern)...)
+	}
+	return out
 }
 
-func splitGlob(abs string) (root, pattern string) {
-	parts := strings.Split(abs, string(filepath.Separator))
-	for i, part := range parts {
-		if strings.ContainsAny(part, "?*[{") {
-			root = strings.Join(parts[:i], string(filepath.Separator))
-			if root == "" {
-				root = string(filepath.Separator)
+// expandBraces expands {a,b} the way Ruby does, nested ones too; a backslash keeps the next character as it is.
+func expandBraces(pattern string) []string {
+	open, depth := -1, 0
+	for i := 0; i < len(pattern); i++ {
+		switch pattern[i] {
+		case '\\':
+			i++
+		case '{':
+			if depth == 0 {
+				open = i
 			}
-			return root, strings.Join(parts[i:], "/")
+			depth++
+		case '}':
+			if depth == 0 {
+				continue
+			}
+			if depth--; depth > 0 {
+				continue
+			}
+			var out []string
+			for _, alt := range splitAlternatives(pattern[open+1 : i]) {
+				out = append(out, expandBraces(pattern[:open]+alt+pattern[i+1:])...)
+			}
+			return out
 		}
 	}
-	return abs, ""
+	return []string{pattern}
 }
 
-func hiddenOnlyByWildcard(rel, pattern string) bool {
-	pats := strings.Split(pattern, "/")
-	for i, comp := range strings.Split(rel, "/") {
-		if !strings.HasPrefix(comp, ".") {
-			continue
+func splitAlternatives(s string) []string {
+	var alts []string
+	start, depth := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case '{':
+			depth++
+		case '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				alts = append(alts, s[start:i])
+				start = i + 1
+			}
 		}
-		if i < len(pats) && strings.HasPrefix(pats[i], ".") {
-			continue
-		}
-		return true
 	}
-	return false
+	return append(alts, s[start:])
 }
 
-func globRegexp(pattern string) (*regexp.Regexp, error) {
+func globWalk(pattern string) []string {
+	parts := strings.Split(pattern, "/")
+	onlyDirs := len(parts) > 1 && parts[len(parts)-1] == ""
+	if onlyDirs {
+		parts = parts[:len(parts)-1]
+	}
+	w := &globWalker{parts: parts, onlyDirs: onlyDirs}
+	root := ""
+	if parts[0] == "" {
+		root = "/"
+	}
+	w.walk(strings.TrimSuffix(root, "/"), 1)
+	return w.out
+}
+
+type globWalker struct {
+	parts    []string
+	onlyDirs bool
+	out      []string
+}
+
+func (w *globWalker) walk(dir string, i int) {
+	if i == len(w.parts) {
+		switch {
+		case w.onlyDirs && isDir(dirOrRoot(dir)):
+			w.out = append(w.out, dir+"/")
+		case !w.onlyDirs:
+			w.out = append(w.out, dir)
+		}
+		return
+	}
+	part := w.parts[i]
+	recursive := part == "**" && (i+1 < len(w.parts) || w.onlyDirs)
+	switch {
+	case recursive:
+		w.walk(dir, i+1)
+		for _, e := range readNames(dir) {
+			child := dir + "/" + e.Name()
+			if !strings.HasPrefix(e.Name(), ".") && e.Type()&fs.ModeSymlink == 0 && e.IsDir() {
+				w.walk(child, i)
+			}
+		}
+	case !strings.ContainsAny(part, "*?[\\"):
+		if child := dir + "/" + part; entryExists(child) {
+			w.walk(child, i+1)
+		}
+	default:
+		re := componentRegexp(part)
+		if re == nil {
+			return
+		}
+		names := readNames(dir)
+		candidates := make([]string, 0, len(names)+1)
+		if strings.HasPrefix(part, ".") {
+			candidates = append(candidates, ".")
+		}
+		for _, e := range names {
+			candidates = append(candidates, e.Name())
+		}
+		for _, name := range candidates {
+			if strings.HasPrefix(name, ".") && !strings.HasPrefix(part, ".") {
+				continue
+			}
+			if re.MatchString(name) {
+				w.walk(dir+"/"+name, i+1)
+			}
+		}
+	}
+}
+
+func dirOrRoot(dir string) string {
+	if dir == "" {
+		return "/"
+	}
+	return dir
+}
+
+func entryExists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+func readNames(dir string) []fs.DirEntry {
+	entries, _ := os.ReadDir(dirOrRoot(dir))
+	return entries
+}
+
+// componentRegexp is fnmatch for one path component: * ? [set] [!set] and a backslash for a literal.
+func componentRegexp(pattern string) *regexp.Regexp {
 	var b strings.Builder
 	b.WriteString("^")
 	for i := 0; i < len(pattern); i++ {
 		switch c := pattern[i]; c {
 		case '*':
-			switch {
-			case strings.HasPrefix(pattern[i:], "**/"):
-				b.WriteString("(?:.*/)?")
-				i += 2
-			case strings.HasPrefix(pattern[i:], "**"):
-				b.WriteString(".*")
-				i++
-			default:
-				b.WriteString("[^/]*")
-			}
+			b.WriteString(".*")
 		case '?':
-			b.WriteString("[^/]")
+			b.WriteString(".")
+		case '\\':
+			if i+1 < len(pattern) {
+				i++
+			}
+			b.WriteString(regexp.QuoteMeta(string(pattern[i])))
 		case '[':
-			end := strings.IndexByte(pattern[i:], ']')
+			end := strings.IndexByte(pattern[i+1:], ']')
 			if end < 0 {
 				b.WriteString(`\[`)
 				continue
 			}
-			b.WriteString(pattern[i : i+end+1])
-			i += end
-		case '{':
-			end := strings.IndexByte(pattern[i:], '}')
-			if end < 0 {
-				b.WriteString(`\{`)
-				continue
+			set := pattern[i+1 : i+1+end]
+			if strings.HasPrefix(set, "!") {
+				set = "^" + set[1:]
 			}
-			alts := strings.Split(pattern[i+1:i+end], ",")
-			for j, a := range alts {
-				alts[j] = regexp.QuoteMeta(a)
-			}
-			b.WriteString("(?:" + strings.Join(alts, "|") + ")")
-			i += end
+			b.WriteString("[" + set + "]")
+			i += end + 1
 		default:
 			b.WriteString(regexp.QuoteMeta(string(c)))
 		}
 	}
 	b.WriteString("$")
-	return regexp.Compile(b.String())
+	re, err := regexp.Compile(b.String())
+	if err != nil {
+		return nil
+	}
+	return re
 }
