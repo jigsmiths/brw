@@ -129,6 +129,10 @@ func exitStatus(w io.Writer, err error) int {
 	if err == nil {
 		return 0
 	}
+	if reported, ok := errors.AsType[reportedError](err); ok {
+		reported.report(w)
+		return 1
+	}
 	ui.Error(w, err)
 	return 1
 }
@@ -158,6 +162,10 @@ func userConfigHome() string {
 
 func run(e *env, cmd string, args []string) error {
 	e.warned = &warnings{}
+	cmd = resolveAlias(cmd)
+	if !validCommandName(cmd) {
+		return brewError("Unknown command: brw " + cmd)
+	}
 	if err := refuseRoot(e, cmd); err != nil {
 		return err
 	}
@@ -221,7 +229,7 @@ func run(e *env, cmd string, args []string) error {
 		_, err = fmt.Fprintln(e.out, tag)
 		return err
 	}
-	return fmt.Errorf("unknown command %q\n%s", cmd, usage)
+	return unknownCommand{cmd}
 }
 
 func withRoot(prefix, journalPath string, fn func(*fsx.Root) error) (err error) {
