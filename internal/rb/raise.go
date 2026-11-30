@@ -2,7 +2,6 @@ package rb
 
 import "fmt"
 
-// Raise is an exception the formula's code raises, offered to InstallEnv.OnRaise before it unwinds.
 type Raise struct {
 	Class     string
 	Message   string
@@ -21,7 +20,6 @@ const (
 	runtimeErrorClass = "RuntimeError"
 )
 
-// raise is Kernel#raise inside the install: with a hook, the hook may have the code go on after the raise.
 func (b *builder) raise(class, format string, args ...any) {
 	err := fmt.Errorf(format, args...)
 	if b.env.OnRaise == nil {

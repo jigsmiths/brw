@@ -36,7 +36,6 @@ func isNetworkPhase(phase NetworkPhase) bool {
 	return slices.Contains(networkPhases, phase)
 }
 
-// allow_network_access! and deny_network_access! change the phases' defaults in the order the formula calls them.
 func (b *formulaB) setNetworkAccess(allow bool, args []value) {
 	phases := networkPhaseArgs(args)
 	if len(phases) == 0 {
@@ -55,5 +54,4 @@ func (b *formulaB) setNetworkAccess(allow bool, args []value) {
 	}
 }
 
-// NetworkAccessAllowed is what the formula's DSL says; the environment's override is the caller's to apply.
 func (f *Formula) NetworkAccessAllowed(phase NetworkPhase) bool { return f.b.network[phase] }

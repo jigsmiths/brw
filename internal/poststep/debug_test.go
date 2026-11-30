@@ -16,7 +16,6 @@ type childOutcome struct {
 	err    error
 }
 
-// endsWith has every sandboxed command end as outcome says and records the directory it ran in.
 func (f *sandboxFixture) endsWith(outcome childOutcome) *[]string {
 	var dirs []string
 	f.ctx.SandboxPolicy.Available = func() bool { return true }

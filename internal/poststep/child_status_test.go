@@ -14,7 +14,6 @@ import (
 	"github.com/jigsmiths/brw/internal/sandbox"
 )
 
-// reportsBeforeEnding has every sandboxed command send the parent a child error report, then end as status says.
 func (f *sandboxFixture) reportsBeforeEnding(status sandbox.Status, class, message string) {
 	f.ctx.SandboxPolicy.Available = func() bool { return true }
 	f.ctx.SandboxPolicy.Execute = func(_ context.Context, s sandbox.Spec) (sandbox.Status, error) {

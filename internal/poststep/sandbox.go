@@ -142,7 +142,6 @@ func (o networkOverride) allowed(formulaDefault bool) bool {
 	return formulaDefault
 }
 
-// PostInstallNetworkAllowed is Formula#network_access_allowed?(:postinstall); formulaAllows is what the formula's DSL says.
 func PostInstallNetworkAllowed(formulaAllows bool) bool {
 	return postinstallNetworkOverride().allowed(formulaAllows)
 }
@@ -285,7 +284,6 @@ func RunAction(ctx context.Context, c Context, action string, extra json.RawMess
 	return inProcess()
 }
 
-// runChild is Sandbox#run; a formula's sandbox directory outlives a failure under --debug.
 func (r *runner) runChild(action string, extra json.RawMessage, raw []json.RawMessage, ph phase) (err error) {
 	c, policy := r.c, r.c.SandboxPolicy
 	tmp, err := newSandboxDir(c.Temp, filepath.Join(c.Prefix, "bin/brew"), policy.Warn)
@@ -351,10 +349,8 @@ func (r *runner) runChildIn(tmp, action string, extra json.RawMessage, raw []jso
 	return err
 }
 
-// ErrInterrupted is Interrupt: the child died of Ctrl-C, which ends brw with status 130.
 var ErrInterrupted = errors.New("interrupted")
 
-// childEnd is what Utils.safe_fork raises once the child has ended.
 func childEnd(result *childResult, status sandbox.Status, runErr error, spec sandbox.Spec) error {
 	switch {
 	case result.handlerErr != nil:
@@ -382,7 +378,6 @@ func childError(line string) error {
 	return fmt.Errorf("An exception occurred within a child process:\n  %s: %s", e.Class, e.Message) //nolint:staticcheck // brew's message, shown to the user
 }
 
-// verbose is Homebrew::EnvConfig.verbose?, which --verbose sets.
 func (p SandboxPolicy) verbose() bool { return p.Verbose || sudo.EnvTrue(verboseEnv) }
 
 func (r *runner) recordLog(start time.Time, failed bool) {
@@ -449,7 +444,6 @@ func originalPaths() string {
 	return strings.Join(dirs, string(os.PathListSeparator))
 }
 
-// childEnv is the environment Utils.safe_fork and Sandbox#run give the child; privileged says the parent answers its steps.
 func (r *runner) childEnv(home, tmp, socket string, privileged bool) []string {
 	var env []string
 	for _, kv := range os.Environ() {

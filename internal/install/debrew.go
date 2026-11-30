@@ -5,7 +5,6 @@ import (
 	"github.com/jigsmiths/brw/internal/rb"
 )
 
-// debrewRaise offers the exceptions of a build to the debugging menu; nil without one.
 func (in *Installer) debrewRaise() func(rb.Raise) (rb.RaiseDecision, error) {
 	if in.Debrew == nil {
 		return nil

@@ -14,7 +14,6 @@ import (
 	"github.com/jigsmiths/brw/internal/sudo"
 )
 
-// interruptExitCode is the status of a process interrupted with Ctrl-C.
 const interruptExitCode = 130
 
 // Spec is one command to run under a profile; the executable is left open on InheritanceFD for the child to find.
@@ -41,7 +40,6 @@ func (s Spec) Argv() []string {
 	return argv
 }
 
-// Status is how a command that started has ended: by exiting, or by a signal.
 type Status struct {
 	Code     int
 	Signal   syscall.Signal
@@ -57,7 +55,6 @@ func (s Status) Interrupted() bool {
 	return s.Code == interruptExitCode
 }
 
-// Reason is how brew's ErrorDuringExecution says it.
 func (s Status) Reason() string {
 	if s.Signaled {
 		return "was terminated by uncaught signal " + sudo.SignalName(s.Signal)
@@ -79,7 +76,6 @@ func statusOf(err error) (Status, error) {
 	return Status{Code: exitErr.ExitCode()}, nil
 }
 
-// passInterrupt hands a Ctrl-C of this process to a child that has a session of its own, which the terminal does not signal.
 func passInterrupt(cmd *exec.Cmd) (stop func()) {
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt)

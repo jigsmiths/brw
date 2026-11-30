@@ -36,7 +36,6 @@ func TestAFailingTputSetsTheSizeToZeroAsBrewDoes(t *testing.T) {
 }
 
 func TestTputOutputIsReadAsRubyReadsAnInteger(t *testing.T) {
-	// The size is packed into a 16 bit field, so a number too big or small wraps.
 	for out, want := range map[string]uint16{"24\n": 24, "  80 ": 80, "": 0, "abc": 0, "12abc": 12, "-5": 65531, "70000": 4464} {
 		if got := rubyToI(out); got != want {
 			t.Errorf("rubyToI(%q) = %d, want %d", out, got, want)

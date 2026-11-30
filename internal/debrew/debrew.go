@@ -1,4 +1,3 @@
-// Package debrew is brew's debugging menu, which --debug offers when a formula's install raises.
 package debrew
 
 import (
@@ -24,12 +23,10 @@ const (
 	Ignore
 )
 
-// ExitError ends brw without a message, as Kernel#exit does when the menu finds no more input.
 type ExitError struct{ Code int }
 
 func (e ExitError) Error() string { return "exit " + strconv.Itoa(e.Code) }
 
-// Exception is what the menu shows of a raised error; Backtrace's first line is the place it was raised.
 type Exception struct {
 	Class     string
 	Message   string
@@ -57,7 +54,6 @@ type Console struct {
 	debugged []*Exception
 }
 
-// Debug is Debrew.debug: the menu runs until the user raises, ignores, or leaves the session.
 func (c *Console) Debug(e *Exception) (Decision, error) {
 	if slices.Contains(c.debugged, e) {
 		return Raise, nil
@@ -106,7 +102,6 @@ func (c *Console) entries(e *Exception) []entry {
 	}
 }
 
-// choose is Debrew::Menu.choose; an out of range number is asked again without a word.
 func (c *Console) choose(entries []entry) (Decision, bool, error) {
 	for {
 		for i, e := range entries {
@@ -145,7 +140,6 @@ func (c *Console) choose(entries []entry) (Decision, bool, error) {
 	}
 }
 
-// leadingInt is String#to_i.
 func leadingInt(s string) int {
 	s = strings.TrimLeft(s, " \t\n\v\f\r")
 	end := 0
@@ -158,7 +152,6 @@ func leadingInt(s string) int {
 
 const defaultShell = "/bin/bash"
 
-// InteractiveShell is Utils::Shell.interactive: the user's shell, until it exits.
 func InteractiveShell() error {
 	shell := os.Getenv("SHELL")
 	if shell == "" {

@@ -261,7 +261,6 @@ func (in *Installer) build(ctx context.Context, it Item, fetched buildSource) (r
 	}
 	created := top
 	defer func() {
-		// Kernel#exit is no StandardError, so the failure handler that keeps the directory does not see it.
 		_, exited := errors.AsType[debrew.ExitError](err)
 		if in.KeepTmp || err != nil && in.Debug && !exited {
 			in.logf("==> %s\n%s", retainedMessage, created)

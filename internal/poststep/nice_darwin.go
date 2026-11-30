@@ -12,7 +12,6 @@ var (
 	setPriorityOfSelf = func(priority int) error { return syscall.Setpriority(syscall.PRIO_PROCESS, 0, priority) }
 )
 
-// niceSelf is the `nice` brew runs the sandboxed process under.
 func niceSelf() {
 	current, err := priorityOfSelf()
 	if err != nil {

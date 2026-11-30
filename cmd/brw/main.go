@@ -97,7 +97,7 @@ type env struct {
 	termWidth             func() int
 	quiet, verbose, debug bool
 	keepTmp               bool
-	stdin                 io.Reader // os.Stdin when nil
+	stdin                 io.Reader
 	takeOwnership         func(paths []string, group string, sticky bool) error
 	userExists            func(name string) bool
 }

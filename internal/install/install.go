@@ -37,19 +37,15 @@ type Installer struct {
 	Fetcher *bottle.Fetcher
 	Linker  *link.Linker
 	// Sign nil means relocate.Codesign on macOS and nothing elsewhere.
-	Sign    func(root *fsx.Root, keg string, files []string) error
-	Now     func() time.Time
-	APIPath string
-	Log     io.Writer
-	// Stdin reaches a sandboxed post_install; nil gives it none.
-	Stdin io.Reader
-	// Verbose shows the sandbox log of a failed post_install. Debug keeps the sandbox directory of a failed
-	// post_install and the build directory of a failed build; KeepTmp keeps every build directory.
+	Sign                    func(root *fsx.Root, keg string, files []string) error
+	Now                     func() time.Time
+	APIPath                 string
+	Log                     io.Writer
+	Stdin                   io.Reader
 	Verbose, Debug, KeepTmp bool
-	// Debrew, when set, is offered each exception a build raises.
-	Debrew *debrew.Console
-	OS     string // runtime.GOOS if empty
-	User   string
+	Debrew                  *debrew.Console
+	OS                      string // runtime.GOOS if empty
+	User                    string
 	// SBOMCreator is such as "Tool: https://github.com/jigsmiths/brw@abc1234".
 	SBOMCreator string
 
@@ -337,7 +333,6 @@ func (in *Installer) finish(it Item, keg string, aliases []string, old *oldKegs)
 	return result
 }
 
-// postInstallNetwork is Formula#network_access_allowed?(:postinstall); a formula the API serves has no DSL to read.
 func (in *Installer) postInstallNetwork(f *api.Formula) (bool, error) {
 	formulaAllows := true
 	if f.FromTap() && in.LoadSource != nil {

@@ -16,7 +16,6 @@ func (e *env) input() io.Reader {
 	return e.stdin
 }
 
-// debrew is the --debug menu for a build that raises, which HOMEBREW_DISABLE_DEBREW turns off.
 func (e *env) debrew() *debrew.Console {
 	if !e.debug || sudo.EnvTrue("HOMEBREW_DISABLE_DEBREW") {
 		return nil

@@ -44,10 +44,8 @@ type InstallEnv struct {
 	Out       io.Writer
 	// TarCommit is the commit in the tarball header, which std_go_args(ldflags: :goreleaser) uses when the spec has no revision.
 	TarCommit string
-	// OnRaise, when set, sees each exception the formula's code raises before it unwinds, as Debrew hooks Kernel#raise.
-	OnRaise func(Raise) (RaiseDecision, error)
-	// Location is the formula's file, the first line of a Raise's backtrace.
-	Location string
+	OnRaise   func(Raise) (RaiseDecision, error)
+	Location  string
 }
 
 type buildFailure struct{ err error }

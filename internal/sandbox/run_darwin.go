@@ -72,7 +72,6 @@ func windowSize(f *os.File) (winsize, error) {
 	return ws, ioctl(f.Fd(), tiocGWinSz, unsafe.Pointer(&ws))
 }
 
-// rubyToI is String#to_i, wrapped into the 16 bits of a window size.
 func rubyToI(s string) uint16 {
 	s = strings.TrimLeft(s, " \t\n\v\f\r")
 	end := 0
@@ -83,7 +82,6 @@ func rubyToI(s string) uint16 {
 	return uint16(n)
 }
 
-// tputNumber is 0 where tput prints nothing, as it does without a terminal type.
 var tputNumber = func(capability string) uint16 {
 	cmd := exec.Command(tputCommand, capability)
 	cmd.Stdin = os.Stdin

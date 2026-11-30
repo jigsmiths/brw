@@ -37,7 +37,7 @@ func randomAlphanumerics(n int) (string, error) {
 	return string(name), nil
 }
 
-// newSandboxDir is Mktemp.new("sandbox", compact: true): short, so the socket inside stays under the path limit.
+// Short names keep the socket inside under the unix socket path limit.
 func newSandboxDir(parent, brewFile string, warn func(message string)) (string, error) {
 	for {
 		suffix, err := randomAlphanumerics(compactNameChars)
@@ -57,7 +57,6 @@ func newSandboxDir(parent, brewFile string, warn func(message string)) (string, 
 	}
 }
 
-// setSandboxDirGroup gives the directory the group of brew's file when this process owns it, else this process's group.
 func setSandboxDirGroup(dir, brewFile string, warn func(message string)) {
 	gid := os.Getgid()
 	if fi, err := os.Stat(brewFile); err == nil {
@@ -76,7 +75,6 @@ func setSandboxDirGroup(dir, brewFile string, warn func(message string)) {
 	warn(fmt.Sprintf("Failed setting group %q on %s", group, dir))
 }
 
-// chmodRemoveAll is Mktemp#chmod_rm_rf, which skips what it cannot remove, and ignores Ctrl-C meanwhile.
 func chmodRemoveAll(path string) {
 	signal.Ignore(os.Interrupt)
 	defer signal.Reset(os.Interrupt)

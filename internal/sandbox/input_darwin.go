@@ -8,7 +8,7 @@ import (
 
 const (
 	inputChunk   = 4096
-	fdSetWordBit = 32 // bits in one word of a darwin fd_set
+	fdSetWordBit = 32
 )
 
 func addToSet(set *syscall.FdSet, fd int) {
@@ -19,8 +19,6 @@ func inSet(set *syscall.FdSet, fd int) bool {
 	return set.Bits[fd/fdSetWordBit]&(1<<(uint(fd)%fdSetWordBit)) != 0
 }
 
-// copyInput sends in to the child's terminal until stop, which, unlike a copy stuck in a read of a terminal,
-// leaves the next thing typed for whoever reads in after the child.
 func copyInput(controller io.Writer, in io.Reader) (stop func()) {
 	file, isFile := in.(*os.File)
 	if !isFile {
