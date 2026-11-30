@@ -3,6 +3,7 @@ package cask
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -32,8 +33,9 @@ func (in *Installer) withLifecycle(token, name string, op func() error) (err err
 	return op()
 }
 
+// tempParent is where the running system keeps temporary files, whatever OS Host claims to be.
 func (in *Installer) tempParent() string {
-	return poststep.CurrentHost(in.Host.OS, in.Where.Home, in.Host.MacVersion).Temp
+	return poststep.CurrentHost(runtime.GOOS, in.Where.Home, in.Host.MacVersion).Temp
 }
 
 // rubyStrings is how Ruby prints a list of strings, which is what a cask's name expands to in a step.
