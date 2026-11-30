@@ -4,12 +4,12 @@ package search
 import (
 	"cmp"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/jigsmiths/brw/internal/api"
+	"github.com/jigsmiths/brw/internal/rubyre"
 	"github.com/jigsmiths/brw/internal/version"
 )
 
@@ -22,11 +22,14 @@ type Match struct {
 // Text ignores case and every character except letters, digits, "@" and "+".
 func newMatcher(query string) (func(string) bool, error) {
 	if len(query) >= 2 && strings.HasPrefix(query, "/") && strings.HasSuffix(query, "/") {
-		re, err := regexp.Compile(query[1 : len(query)-1])
+		re, err := rubyre.Compile(query[1:len(query)-1], 0)
 		if err != nil {
-			return nil, fmt.Errorf("%s is not a valid regex: %w", query, err)
+			return nil, fmt.Errorf("%s is not a valid regex.", query) //nolint:staticcheck // brew's message ends with a period
 		}
-		return re.MatchString, nil
+		return func(s string) bool {
+			m, err := re.Find(s, 0)
+			return err == nil && m != nil
+		}, nil
 	}
 	want := simplify(query)
 	return func(s string) bool { return strings.Contains(simplify(s), want) }, nil
