@@ -41,7 +41,7 @@ func (in *Installer) stepContext(token, version, staged string) poststep.Context
 		repository = in.Where.Prefix
 	}
 	policy := poststep.NewSandboxPolicy(in.Where.Prefix, in.CacheDir, filepath.Join(in.Where.Home, "Library/Logs/Homebrew"), repository,
-		[]string{poststep.ChildExecutable(in.Where.Prefix, in.CacheDir), poststep.ChildCommand}, os.Stdin, in.Verbose, func(m string) {
+		[]string{poststep.UpgradeSafeExecutable(in.Where.Prefix, in.CacheDir), poststep.ChildCommand}, os.Stdin, in.Verbose, func(m string) {
 			if !slices.Contains(in.sandboxWarnings, m) {
 				in.warnf("%s", m)
 				in.sandboxWarnings = append(in.sandboxWarnings, m)

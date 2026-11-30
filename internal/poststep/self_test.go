@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestChildExecutableOutlivesASelfUpgrade(t *testing.T) {
+func TestUpgradeSafeExecutableOutlivesASelfUpgrade(t *testing.T) {
 	prefix, cache := t.TempDir(), t.TempDir()
 	staged := filepath.Join(prefix, "Caskroom/brw/1.0")
 	if err := os.MkdirAll(staged, 0o755); err != nil {
@@ -23,7 +23,7 @@ func TestChildExecutableOutlivesASelfUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	child := childExecutable(link, prefix, cache)
+	child := upgradeSafeExecutable(link, prefix, cache)
 
 	if err := os.Remove(link); err != nil {
 		t.Fatal(err)
@@ -43,12 +43,12 @@ func TestChildExecutableOutlivesASelfUpgrade(t *testing.T) {
 	}
 }
 
-func TestChildExecutableOutsideThePrefixIsItself(t *testing.T) {
+func TestUpgradeSafeExecutableOutsideThePrefixIsItself(t *testing.T) {
 	self := filepath.Join(t.TempDir(), "brw")
 	if err := os.WriteFile(self, nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got := childExecutable(self, t.TempDir(), t.TempDir()); got != self {
-		t.Errorf("childExecutable = %q, want %q", got, self)
+	if got := upgradeSafeExecutable(self, t.TempDir(), t.TempDir()); got != self {
+		t.Errorf("upgradeSafeExecutable = %q, want %q", got, self)
 	}
 }

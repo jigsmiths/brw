@@ -10,16 +10,15 @@ import (
 
 const selfDir = "brw-self"
 
-// ChildExecutable runs a prefix brw from a cache copy, since upgrading brw's own cask moves it before its steps run.
-func ChildExecutable(prefix, cache string) string {
+func UpgradeSafeExecutable(prefix, cache string) string {
 	self, err := os.Executable()
 	if err != nil {
 		self = os.Args[0]
 	}
-	return childExecutable(self, prefix, cache)
+	return upgradeSafeExecutable(self, prefix, cache)
 }
 
-func childExecutable(self, prefix, cache string) string {
+func upgradeSafeExecutable(self, prefix, cache string) string {
 	resolved, err := filepath.EvalSymlinks(self)
 	if err != nil {
 		return self

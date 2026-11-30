@@ -333,7 +333,7 @@ func (in *Installer) postInstallContext(f *api.Formula, keg string) poststep.Con
 	}
 	cache := filepath.Dir(in.Fetcher.Dir)
 	policy := poststep.NewSandboxPolicy(in.Prefix, cache, filepath.Join(home, "Library/Logs/Homebrew"), repository,
-		[]string{poststep.ChildExecutable(in.Prefix, cache), poststep.ChildCommand}, nil, false, func(m string) { in.warnf("%s", m) })
+		[]string{poststep.UpgradeSafeExecutable(in.Prefix, cache), poststep.ChildCommand}, nil, false, func(m string) { in.warnf("%s", m) })
 	return poststep.Context{
 		Root: in.Root, Prefix: in.Prefix, Name: f.Name, Version: f.Versions.Stable, Keg: keg,
 		OS: goos, User: in.User, Log: in.Log, Err: poststep.OrDiscard(in.Log),
