@@ -1,7 +1,6 @@
 package sandbox
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -73,27 +72,30 @@ func windowSize(f *os.File) (winsize, error) {
 	return ws, ioctl(f.Fd(), tiocGWinSz, unsafe.Pointer(&ws))
 }
 
-var tputNumber = func(capability string) (uint16, bool) {
-	out, err := exec.Command(tputCommand, capability).Output()
-	if err != nil {
-		return 0, false
+func rubyToI(s string) uint16 {
+	s = strings.TrimLeft(s, " \t\n\v\f\r")
+	end := 0
+	for end < len(s) && (s[end] >= '0' && s[end] <= '9' || end == 0 && (s[end] == '-' || s[end] == '+')) {
+		end++
 	}
-	n, err := strconv.ParseUint(strings.TrimSpace(string(out)), 10, 16)
-	return uint16(n), err == nil
+	n, _ := strconv.ParseInt(s[:end], 10, 64)
+	return uint16(n)
 }
 
-func sizeFromTput() (winsize, bool) {
-	rows, rowsKnown := tputNumber("lines")
-	cols, colsKnown := tputNumber("cols")
-	if !rowsKnown || !colsKnown {
-		return winsize{}, false
-	}
-	return winsize{rows: rows, cols: cols}, true
+var tputNumber = func(capability string) uint16 {
+	cmd := exec.Command(tputCommand, capability)
+	cmd.Stdin = os.Stdin
+	out, _ := cmd.Output()
+	return rubyToI(string(out))
 }
 
-func terminalSize() (ws winsize, known bool) {
+func sizeFromTput() winsize {
+	return winsize{rows: tputNumber("lines"), cols: tputNumber("cols")}
+}
+
+func terminalSize() winsize {
 	if ws, err := windowSize(os.Stdout); err == nil {
-		return ws, true
+		return ws
 	}
 	return sizeFromTput()
 }
@@ -105,9 +107,8 @@ func isTerminal(f *os.File) bool {
 
 func watchWindowSize(controller *os.File) (stop func()) {
 	resize := func() {
-		if ws, known := terminalSize(); known {
-			_ = ioctl(controller.Fd(), tiocSWinSz, unsafe.Pointer(&ws))
-		}
+		ws := terminalSize()
+		_ = ioctl(controller.Fd(), tiocSWinSz, unsafe.Pointer(&ws))
 	}
 	resize()
 	winch := make(chan os.Signal, 1)
@@ -166,8 +167,14 @@ func execute(cmd *exec.Cmd, s Spec) error {
 	if err != nil {
 		return err
 	}
-	done := forward(controller, s.Stdin, s.Stdout, s.PassStdin)
+	defer passInterrupt(cmd)()
+	done := forward(controller, nil, s.Stdout, false)
+	stopInput := func() {}
+	if s.PassStdin {
+		stopInput = copyInput(controller, s.Stdin)
+	}
 	err = cmd.Wait()
 	<-done
-	return errors.Join(err)
+	stopInput()
+	return err
 }

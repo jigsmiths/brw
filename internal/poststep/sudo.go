@@ -1,10 +1,8 @@
 package poststep
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"syscall"
 
 	"github.com/jigsmiths/brw/internal/sudo"
@@ -17,22 +15,18 @@ const (
 )
 
 func (r *runner) symlink(s step) error {
-	if s.Target == nil {
-		return errors.New("the step has no path")
-	}
-	target, err := r.resolve(*s.Target)
+	target, err := r.targetFor(s)
 	if err != nil {
 		return err
 	}
 	if s.Source == nil {
-		return errors.New("the step has no source")
+		return missingKey("source")
 	}
 	if s.SourceGlob {
 		sources, err := r.glob(*s.Source)
 		if err != nil {
 			return err
 		}
-		sources = slices.DeleteFunc(sources, func(p string) bool { _, err := os.Lstat(p); return err != nil })
 		if len(sources) == 0 {
 			return nil
 		}
@@ -76,9 +70,9 @@ func (r *runner) createLink(s step, source, target string) error {
 		return err
 	}
 	if s.Force {
-		_ = r.removeAny(target)
+		r.rmF(target)
 	}
-	return r.symlinkAt(source, target)
+	return r.fileSymlink(source, target)
 }
 
 func (r *runner) sudo(exe string, args ...string) (sudo.Result, error) {

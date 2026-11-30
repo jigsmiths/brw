@@ -60,6 +60,7 @@ type Action func(ctx context.Context, c Context, extra json.RawMessage, stdout, 
 type Actions map[string]Action
 
 func ChildMain(args []string, stdout, stderr io.Writer, actions Actions) int {
+	niceSelf()
 	conn, in, err := dialParent()
 	if err != nil {
 		ui.Error(stderr, err)
@@ -122,6 +123,9 @@ func runChild(args []string, conn net.Conn, in *bufio.Reader, stdout, stderr io.
 		Root: root, Prefix: cp.Prefix, Name: cp.Name, Version: cp.Version, Keg: cp.Keg, OS: cp.OS, User: cp.User,
 		Log: stdout, Err: stderr, Token: cp.Token, Staged: cp.Staged, Arch: cp.Arch, AppDir: cp.AppDir, Host: cp.Host,
 		Sandbox: Unsandboxed,
+	}
+	if cp.ScratchDir != "" {
+		c.Scratch = ScratchAt(cp.ScratchDir)
 	}
 	if custom {
 		return action(context.Background(), c, p.Extra, stdout, stderr)

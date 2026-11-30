@@ -83,6 +83,10 @@ func stepRank(kind string) int {
 
 // Uninstall refuses, before changing anything, a cask that needs something brw cannot undo yet. force also removes every other version.
 func (in *Installer) Uninstall(ctx context.Context, token, version string, force bool) error {
+	return in.withLifecycle(token, "", func() error { return in.uninstall(ctx, token, version, force) })
+}
+
+func (in *Installer) uninstall(ctx context.Context, token, version string, force bool) error {
 	steps, err := in.readUninstall(token, version, in.Where)
 	if err != nil {
 		return err
@@ -135,12 +139,12 @@ func (in *Installer) removeArtifacts(ctx context.Context, token string, steps []
 		case "generate_completions_from_executable":
 			in.removeCompletions(token, s.generator)
 		case "uninstall_preflight_steps", "uninstall_postflight_steps":
-			if err := in.runSteps(ctx, s.kind, token, s.version, s.stagedVersion, s.steps); err != nil {
+			if err := in.runSteps(ctx, token, s.version, s.stagedVersion, s.steps); err != nil {
 				return err
 			}
 		case "preflight_steps", "postflight_steps":
 			if err := poststep.Uninstall(ctx, in.stepContext(token, s.version, s.stagedVersion), s.steps); err != nil {
-				return fmt.Errorf("%s: %s: %w", token, s.kind, err)
+				return err
 			}
 		}
 	}
@@ -438,6 +442,8 @@ const automationAccess = `Enable Automation access for "Terminal → System Even
   System Settings → Privacy & Security → Automation
 if you haven't already.`
 
+var quitTimeout = 10 * time.Second
+
 func (in *Installer) quit(ctx context.Context, patterns []string, expand *bundleIDs) {
 	var ids []string
 	for _, p := range patterns {
@@ -456,10 +462,10 @@ func (in *Installer) quit(ctx context.Context, patterns []string, expand *bundle
 			continue
 		}
 		in.logf("==> Quitting application '%s'...", id)
-		deadline := time.Now().Add(10 * time.Second)
+		quitCtx, cancel := context.WithTimeout(ctx, quitTimeout)
 		quit := false
-		for time.Now().Before(deadline) {
-			if _, err := in.system(ctx, "osascript", "-l", "JavaScript", "-e", quitScript, id); err == nil && !in.running(ctx, id) {
+		for quitCtx.Err() == nil {
+			if _, err := in.system(quitCtx, "osascript", "-l", "JavaScript", "-e", quitScript, id); err == nil && !in.running(ctx, id) {
 				in.logf("Application '%s' quit successfully.", id)
 				quit = true
 				if in.upgrading {
@@ -468,6 +474,7 @@ func (in *Installer) quit(ctx context.Context, patterns []string, expand *bundle
 				break
 			}
 		}
+		cancel()
 		if !quit {
 			in.warnf("Application '%s' did not quit. %s", id, automationAccess)
 		}

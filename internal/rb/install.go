@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jigsmiths/brw/internal/rubyre"
 	"github.com/jigsmiths/brw/internal/ui"
 )
 
@@ -44,11 +45,11 @@ type InstallEnv struct {
 	Out       io.Writer
 	// TarCommit is the commit in the tarball header, which std_go_args(ldflags: :goreleaser) uses when the spec has no revision.
 	TarCommit string
+	OnRaise   func(Raise) (RaiseDecision, error)
+	Location  string
 }
 
 type buildFailure struct{ err error }
-
-func failBuild(f string, a ...any) { panic(buildFailure{fmt.Errorf(f, a...)}) }
 
 func (f *Formula) Install(env *InstallEnv) error { return f.run("install", env) }
 
@@ -63,16 +64,17 @@ func (f *Formula) run(method string, env *InstallEnv) (err error) {
 		env.Env = map[string]string{}
 	}
 	defer catch(f.b.name, &err)
-	b := &builder{f: f.b, env: env, cwd: env.Buildpath}
+	b := &builder{f: f.b, env: env, cwd: env.Buildpath, method: method}
 	in := &interp{plat: f.b.plat, ctx: []dsl{&instanceDSL{f: f.b, root: env.Prefix}, b}, build: b}
 	in.callDef(d, nil, nil, &scope{vars: map[string]value{}})
 	return nil
 }
 
 type builder struct {
-	f   *formulaB
-	env *InstallEnv
-	cwd string
+	f      *formulaB
+	env    *InstallEnv
+	cwd    string
+	method string
 }
 
 func (b *builder) abs(p string) string {
@@ -84,7 +86,7 @@ func (b *builder) abs(p string) string {
 
 func (b *builder) must(err error) {
 	if err != nil {
-		failBuild("%v", err)
+		b.raise(runtimeErrorClass, "%v", err)
 	}
 }
 
@@ -143,7 +145,7 @@ func (b *builder) globStar(pattern string) []string {
 func (b *builder) installP(dir, src, name string) {
 	from := b.abs(src)
 	if _, err := b.env.Host.Lstat(from); err != nil {
-		failBuild("no such file to install: %s", src)
+		b.raise(runtimeErrorClass, "no such file to install: %s", src)
 	}
 	b.must(b.env.Host.MkdirAll(dir))
 	b.must(b.env.Host.Rename(from, filepath.Join(dir, name)))
@@ -343,7 +345,7 @@ func (b *builder) run(env map[string]string, args []value) []byte {
 	maps.Copy(merged, env)
 	out, err := b.env.Host.Run(b.cwd, merged, argv)
 	if err != nil {
-		failBuild("failed executing: %s: %v", strings.Join(argv, " "), err)
+		b.raise(buildErrorClass, "failed executing: %s: %v", strings.Join(argv, " "), err)
 	}
 	return out
 }
@@ -460,7 +462,7 @@ func (b *builder) fileUtil(name string, args []value) {
 				err = h.RemoveAll(b.abs(p))
 			}
 			if err != nil && (name == "rm" || name == "rmdir") {
-				failBuild("%s %s: %v", name, p, err)
+				b.raise(runtimeErrorClass, "%s %s: %v", name, p, err)
 			}
 		}
 	case "mkdir", "mkdir_p":
@@ -926,42 +928,22 @@ func makeJobCount() int {
 type buffer struct {
 	s      string
 	errors []string
+	raise  func(class, format string, args ...any)
 }
 
 func (*buffer) rubyValue() {}
 
 func inspect(v value) string {
 	if re, ok := v.(*regex); ok {
-		return "/" + re.src + "/"
+		return rubyre.Inspect(re.src, re.opts)
 	}
 	return strconv.Quote(str(v))
 }
 
 func (x *buffer) replace(before, after value, all bool) bool {
-	if re, ok := before.(*regex); ok {
-		r := compile(re)
-		if all {
-			matched := r.MatchString(x.s)
-			x.s = r.ReplaceAllString(x.s, rubySub(str(after)))
-			return matched
-		}
-		loc := r.FindStringSubmatchIndex(x.s)
-		if loc == nil {
-			return false
-		}
-		out := r.ExpandString(nil, rubySub(str(after)), x.s, loc)
-		x.s = x.s[:loc[0]] + string(out) + x.s[loc[1]:]
-		return true
-	}
-	if !strings.Contains(x.s, str(before)) {
-		return false
-	}
-	n := -1
-	if !all {
-		n = 1
-	}
-	x.s = strings.Replace(x.s, str(before), str(after), n)
-	return true
+	out, changed := substitute(x.s, before, str(after), all)
+	x.s = out
+	return changed
 }
 
 func (x *buffer) edit(name string, before, after value, audit bool) value {
@@ -1014,11 +996,15 @@ func bufferMethod(x *buffer, name string, args []value) value {
 		}
 		return nil
 	case "get_make_var":
-		m := compile(makeVar(str(args[0]), makeValue)).FindStringSubmatch(x.s)
-		if m == nil {
-			failBuild("expected to find make variable %s", inspect(args[0]))
+		m, err := compile(makeVar(str(args[0]), makeValue)).Find(x.s, 0)
+		if err != nil {
+			fail("%s", err)
 		}
-		return rstr(m[1])
+		if m == nil {
+			x.raise(runtimeErrorClass, "expected to find make variable %s", inspect(args[0]))
+			return rstr("")
+		}
+		return rstr(x.s[m.Spans[1].Start:m.Spans[1].End])
 	case "to_s", "to_str":
 		return rstr(x.s)
 	}
@@ -1044,7 +1030,7 @@ func (b *builder) eachInreplace(args []value, edit func(*buffer)) {
 	for _, p := range paths {
 		data, err := b.env.Host.ReadFile(b.abs(p))
 		b.must(err)
-		buf := &buffer{s: string(data)}
+		buf := &buffer{s: string(data), raise: b.raise}
 		edit(buf)
 		for _, e := range buf.errors {
 			errs = append(errs, p+": "+e)
@@ -1054,7 +1040,7 @@ func (b *builder) eachInreplace(args []value, edit func(*buffer)) {
 		b.write(p, buf.s, fi.Mode().Perm())
 	}
 	if len(errs) > 0 {
-		failBuild("inreplace failed\n%s", strings.Join(errs, "\n"))
+		b.raise(runtimeErrorClass, "inreplace failed\n%s", strings.Join(errs, "\n"))
 	}
 }
 

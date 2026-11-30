@@ -18,12 +18,15 @@ func reinstallCommand(e *env, args []string) error {
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	kinds := kindFlags(fs)
 	trace := traceFlags(fs)
+	keepTmp := keepTmpFlag(fs)
 	names, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
+	e.setTracing(*trace)
+	e.keepTmp = *keepTmp
 	if len(names) == 0 {
-		return errors.New("usage: brw reinstall [--formula|--cask] [--verbose] [--debug] [--dry-run] NAME [NAME ...]")
+		return errors.New("usage: brw reinstall [--formula|--cask] [--verbose] [--debug] [--keep-tmp] [--dry-run] NAME [NAME ...]")
 	}
 	formulaOnly, caskOnly, err := kinds()
 	if err != nil {

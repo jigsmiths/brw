@@ -67,7 +67,8 @@ var stageCount atomic.Int64
 func (b *builder) stage(r resourceRef) string {
 	archive, ok := b.env.Resources[r.r.name]
 	if !ok || b.env.Unpack == nil {
-		failBuild("resource %s was not downloaded", r.r.name)
+		b.raise(runtimeErrorClass, "resource %s was not downloaded", r.r.name)
+		return ""
 	}
 	dir := filepath.Join(b.env.Scratch, "resource-"+r.r.name+"-"+strconv.FormatInt(stageCount.Add(1), 10))
 	b.must(b.env.Host.MkdirAll(dir))

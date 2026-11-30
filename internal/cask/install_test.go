@@ -27,11 +27,13 @@ type testInstall struct {
 	url            string
 	hits           *atomic.Int32
 	body           []byte
+	temp           string
 }
 
 func newTestInstall(t *testing.T, body []byte) *testInstall {
 	t.Helper()
-	prefix, appDir := t.TempDir(), t.TempDir()
+	prefix, appDir, temp := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOMEBREW_TEMP", temp)
 	root, err := fsx.Open(prefix, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +55,7 @@ func newTestInstall(t *testing.T, body []byte) *testInstall {
 		APIPath:  "/cache/api/internal/packages.arm64_tahoe.jws.json",
 		Config:   Config{Languages: []string{"en-ZA"}, Explicit: map[DirKey]string{DirApp: appDir}},
 	}
-	return &testInstall{in: in, prefix: prefix, appDir: appDir, out: out, warn: warn, url: srv.URL + "/App-1.0.tar.gz", hits: hits, body: body}
+	return &testInstall{in: in, prefix: prefix, appDir: appDir, out: out, warn: warn, url: srv.URL + "/App-1.0.tar.gz", hits: hits, body: body, temp: temp}
 }
 
 func (ti *testInstall) cask(t *testing.T, artifacts string) api.Cask {

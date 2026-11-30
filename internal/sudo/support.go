@@ -43,6 +43,8 @@ var signalNames = map[syscall.Signal]string{
 	syscall.SIGUSR1: "USR1", syscall.SIGUSR2: "USR2",
 }
 
+func SignalName(s syscall.Signal) string { return signalName(s) }
+
 func signalName(s syscall.Signal) string {
 	if name, ok := signalNames[s]; ok {
 		return name

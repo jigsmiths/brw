@@ -38,10 +38,13 @@ func upgradeCommand(e *env, args []string) error {
 	fs.BoolVar(&force, "force", false, "when upgrading casks, overwrite existing files")
 	fs.BoolVar(&force, "f", false, "when upgrading casks, overwrite existing files")
 	trace := traceFlags(fs)
+	keepTmp := keepTmpFlag(fs)
 	names, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
+	e.setTracing(*trace)
+	e.keepTmp = *keepTmp
 	formulaOnly, caskOnly, err := kinds()
 	if err != nil {
 		return err

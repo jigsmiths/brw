@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/jigsmiths/brw/internal/rubyre"
 )
 
 type value interface{ rubyValue() }
@@ -23,8 +25,11 @@ type (
 	sym    string
 	ver    string
 	pathV  string // a Pathname, whose + joins where a String's appends
-	regex  struct{ src string }
-	hash   struct {
+	regex  struct {
+		src  string
+		opts rubyre.Options
+	}
+	hash struct {
 		keys []value
 		vals []value
 	}
@@ -59,7 +64,7 @@ func (*guardV) rubyValue() {}
 func (s sym) MarshalJSON() ([]byte, error)    { return json.Marshal(string(s)) }
 func (v ver) MarshalJSON() ([]byte, error)    { return json.Marshal(string(v)) }
 func (p pathV) MarshalJSON() ([]byte, error)  { return json.Marshal(string(p)) }
-func (r *regex) MarshalJSON() ([]byte, error) { return json.Marshal("(?-mix:" + r.src + ")") }
+func (r *regex) MarshalJSON() ([]byte, error) { return json.Marshal(rubyre.ToS(r.src, r.opts)) }
 func (tmplV) MarshalJSON() ([]byte, error)    { return json.Marshal("{{version}}") }
 
 func (a *arr) MarshalJSON() ([]byte, error) {
@@ -315,7 +320,7 @@ func (in *interp) eval(n node, s *scope) value {
 	case *symN:
 		return sym(x.s)
 	case *regexN:
-		return &regex{x.src}
+		return &regex{x.src, x.opts}
 	case *arrN:
 		a := &arr{}
 		for _, e := range x.elems {
@@ -480,7 +485,11 @@ func (in *interp) set(target node, v value, s *scope) {
 func caseEq(pat, v value) bool {
 	switch p := pat.(type) {
 	case *regex:
-		return compile(p).MatchString(str(v))
+		m, err := compile(p).Find(str(v), 0)
+		if err != nil {
+			fail("%s", err)
+		}
+		return m != nil
 	case *rangeV:
 		i, ok := v.(rint)
 		lo, hi := p.lo, p.hi
@@ -612,7 +621,6 @@ func binop(op string, l, r value) value {
 	return nil
 }
 
-// pathPlus is Pathname#+: an absolute other replaces the path.
 func pathPlus(p, other string) pathV {
 	if strings.HasPrefix(other, "/") {
 		return pathV(path.Clean(other))
@@ -752,32 +760,39 @@ func (r *rangeV) bounds(n int) (int, int) {
 	return max(0, lo), min(max(hi, 0), n)
 }
 
+type regexKey struct {
+	src  string
+	opts rubyre.Options
+}
+
 var reCache sync.Map
 
-func compile(r *regex) *regexp.Regexp {
-	if re, ok := reCache.Load(r.src); ok {
-		return re.(*regexp.Regexp)
+func compile(r *regex) *rubyre.Regexp {
+	key := regexKey{r.src, r.opts}
+	if re, ok := reCache.Load(key); ok {
+		return re.(*rubyre.Regexp)
 	}
-	src := strings.ReplaceAll(r.src, `\h`, `[0-9a-fA-F]`)
-	src = strings.ReplaceAll(src, `\Z`, `\n?\z`)
-	re, err := regexp.Compile("(?m)" + src) // Ruby's ^ and $ always match at lines
+	re, err := rubyre.Compile(r.src, r.opts)
 	if err != nil {
-		fail("regex %s", r.src)
+		fail("%s", err)
 	}
-	reCache.Store(r.src, re)
+	reCache.Store(key, re)
 	return re
 }
 
-func toRegexOrString(v value) (*regexp.Regexp, string, bool) {
-	if r, ok := v.(*regex); ok {
-		return compile(r), "", true
+func substitute(text string, pattern value, repl string, global bool) (string, bool) {
+	var out string
+	var changed bool
+	var err error
+	if r, ok := pattern.(*regex); ok {
+		out, changed, err = compile(r).Replace(text, repl, global)
+	} else {
+		out, changed, err = rubyre.ReplaceString(text, str(pattern), repl, global)
 	}
-	return nil, str(v), false
-}
-
-func rubySub(s string) string {
-	s = strings.ReplaceAll(s, "$", "$$")
-	return rubyGroupRef.ReplaceAllString(s, "${$1}")
+	if err != nil {
+		fail("%s", err)
+	}
+	return out, changed
 }
 
 func (in *interp) method(recv value, name string, args []value, blk *proc) value {
@@ -838,7 +853,6 @@ func (in *interp) method(recv value, name string, args []value, blk *proc) value
 var (
 	majorMinorPatch = regexp.MustCompile(`^([^.,:]+)(?:.([^.,:]+)(?:.([^.,:]+))?)?`)
 	dividers        = regexp.MustCompile(`[.\-_]`)
-	rubyGroupRef    = regexp.MustCompile(`\\(\d)`)
 )
 
 func versionMethod(v ver, name string, args []value) (value, bool) {
@@ -980,30 +994,18 @@ func strMethod(s string, name string, args []value) value {
 		if len(args) < 2 {
 			fail("%s with a block", name)
 		}
-		re, lit, isRe := toRegexOrString(args[0])
-		repl := str(args[1])
-		if !isRe {
-			if name == "sub" {
-				return rstr(strings.Replace(s, lit, repl, 1))
-			}
-			return rstr(strings.ReplaceAll(s, lit, repl))
-		}
-		if name == "sub" {
-			loc := re.FindStringSubmatchIndex(s)
-			if loc == nil {
-				return rstr(s)
-			}
-			var dst []byte
-			dst = re.ExpandString(dst, rubySub(repl), s, loc)
-			return rstr(s[:loc[0]] + string(dst) + s[loc[1]:])
-		}
-		return rstr(re.ReplaceAllString(s, rubySub(repl)))
+		out, _ := substitute(s, args[0], str(args[1]), name == "gsub")
+		return rstr(out)
 	case "split":
 		if len(args) != 1 {
 			fail("String#split with a limit")
 		}
-		if _, ok := args[0].(*regex); ok {
-			fail("String#split on a regex")
+		if re, ok := args[0].(*regex); ok {
+			parts, err := compile(re).Split(s)
+			if err != nil {
+				fail("%s", err)
+			}
+			return strs(parts)
 		}
 		parts := strings.Split(s, str(args[0]))
 		for len(parts) > 0 && parts[len(parts)-1] == "" { // Ruby drops trailing empty fields

@@ -92,13 +92,13 @@ func TestRunLeavesTheExecutableOnTheInheritanceDescriptor(t *testing.T) {
 		t.Skip("this process is already sandboxed, and a sandbox cannot be nested")
 	}
 	var out bytes.Buffer
-	code, err := Run(t.Context(), Spec{
+	status, err := Run(t.Context(), Spec{
 		Profile: sandboxProbeProfile, Exe: "/bin/sh",
 		Args:   []string{"-c", fmt.Sprintf("test -e /dev/fd/%d && echo held", InheritanceFD)},
 		Stdout: &out,
 	})
-	if err != nil || code != 0 || strings.TrimSpace(out.String()) != "held" {
-		t.Errorf("code = %d, err = %v, out = %q", code, err, out.String())
+	if err != nil || !status.Success() || strings.TrimSpace(out.String()) != "held" {
+		t.Errorf("status = %+v, err = %v, out = %q", status, err, out.String())
 	}
 }
 
@@ -111,9 +111,9 @@ func TestTheChildRunsOnItsOwnTerminal(t *testing.T) {
 	}
 	var out bytes.Buffer
 	script := `echo out; echo err >&2; echo to-dev-tty > /dev/tty; test -t 0 && echo has-tty; tty; exit 7`
-	code, err := Run(t.Context(), Spec{Profile: sandboxProbeProfile, Exe: "/bin/sh", Args: []string{"-c", script}, Stdout: &out})
-	if err != nil || code != 7 {
-		t.Fatalf("code = %d, err = %v", code, err)
+	status, err := Run(t.Context(), Spec{Profile: sandboxProbeProfile, Exe: "/bin/sh", Args: []string{"-c", script}, Stdout: &out})
+	if err != nil || status != (Status{Code: 7}) {
+		t.Fatalf("status = %+v, err = %v", status, err)
 	}
 	got := strings.ReplaceAll(out.String(), "\r\n", "\n")
 	for _, want := range []string{"out\n", "err\n", "to-dev-tty\n", "has-tty\n", "/dev/ttys"} {

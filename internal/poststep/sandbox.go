@@ -49,11 +49,12 @@ const (
 	locksDir           = "var/homebrew/locks"
 	caskStepName       = "running cask artifact operations"
 	postInstallStep    = "running post-install"
-	sandboxDirPrefix   = "sandbox"
 	randomNameBytes    = 6
-	interruptExitCode  = 130
 	installStepsAction = "install_steps"
 	formulaAction      = "formula_steps"
+	verboseEnv         = "HOMEBREW_VERBOSE"
+	noBootsnapEnv      = "HOMEBREW_NO_BOOTSNAP"
+	retainedMessage    = "Temporary files retained at:"
 )
 
 var ciPathVariables = []string{"GITHUB_WORKSPACE", "RUNNER_WORKSPACE", "RUNNER_TEMP"}
@@ -87,7 +88,9 @@ type SandboxPolicy struct {
 	PassStdin     bool
 	Disclaim      bool
 	Verbose       bool
+	Debug         bool
 	NetworkAccess bool
+	Execute       func(ctx context.Context, s sandbox.Spec) (sandbox.Status, error)
 	AvoidNested   bool
 	DefaultPrefix bool
 	Available     func() bool
@@ -100,10 +103,10 @@ func NewSandboxPolicy(prefix, cache, logs, repository string, child []string, st
 	p := SandboxPolicy{
 		Cache: cache, Logs: logs, Repository: repository, Prefix: prefix, BrewFile: filepath.Join(prefix, "bin/brew"),
 		Child: child, Stdin: stdin, PassStdin: stdin != nil, Disclaim: true, Verbose: verbose, Warn: warn,
-		NetworkAccess: postinstallNetworkOverride().allowed(apiFormulaNetworkDefault),
+		NetworkAccess: PostInstallNetworkAllowed(apiFormulaNetworkDefault),
 		AvoidNested:   sudo.EnvTrue(avoidNestedEnv),
 		DefaultPrefix: slices.Contains(defaultPrefixes, prefix),
-		Available:     sandbox.Available, Nested: sandbox.Nested,
+		Available:     sandbox.Available, Nested: sandbox.Nested, Execute: sandbox.Run,
 	}
 	p.Inherited = func() (bool, error) { return sandbox.Inherited(child[0], p.BrewFile) }
 	return p
@@ -118,9 +121,9 @@ const (
 )
 
 func postinstallNetworkOverride() networkOverride {
-	v, set := os.LookupEnv(postinstallNetwork)
+	v := os.Getenv(postinstallNetwork)
 	switch {
-	case !set || v == "":
+	case strings.TrimSpace(v) == "":
 		return networkOverrideNone
 	case v == networkAllow:
 		return networkOverrideAllow
@@ -137,6 +140,10 @@ func (o networkOverride) allowed(formulaDefault bool) bool {
 		return false
 	}
 	return formulaDefault
+}
+
+func PostInstallNetworkAllowed(formulaAllows bool) bool {
+	return postinstallNetworkOverride().allowed(formulaAllows)
 }
 
 // apiFormulaNetworkDefault is brew's DEFAULT_NETWORK_ACCESS_ALLOWED; API formulae carry no DSL to change it.
@@ -196,6 +203,8 @@ type contextPayload struct {
 	Arch    string `json:"arch"`
 	AppDir  string `json:"appdir"`
 	Host    Host   `json:"host"`
+
+	ScratchDir string `json:"scratch_dir,omitempty"`
 }
 
 type payload struct {
@@ -213,11 +222,11 @@ func (r *runner) stepsAction() string {
 	return formulaAction
 }
 
-func (r *runner) payload(action string, extra json.RawMessage, raw []json.RawMessage, ph phase) payload {
+func (r *runner) payload(action string, extra json.RawMessage, raw []json.RawMessage, ph phase, scratchDir string) payload {
 	c := r.c
 	return payload{Action: action, Extra: extra, Phase: ph, Steps: raw, Context: contextPayload{
 		Prefix: c.Prefix, Name: c.Name, Version: c.Version, Keg: c.Keg, OS: c.OS, User: c.User, Token: c.Token,
-		Staged: c.Staged, Arch: c.Arch, AppDir: c.AppDir, Host: c.Host,
+		Staged: c.Staged, Arch: c.Arch, AppDir: c.AppDir, Host: c.Host, ScratchDir: scratchDir,
 	}}
 }
 
@@ -277,14 +286,32 @@ func RunAction(ctx context.Context, c Context, action string, extra json.RawMess
 	return inProcess()
 }
 
-func (r *runner) runChild(action string, extra json.RawMessage, raw []json.RawMessage, ph phase) error {
+func (r *runner) runChild(action string, extra json.RawMessage, raw []json.RawMessage, ph phase) (err error) {
 	c, policy := r.c, r.c.SandboxPolicy
-	tmp, err := os.MkdirTemp(c.Temp, sandboxDirPrefix) //fsx:allow brew's Mktemp for the sandbox, outside the prefix
+	tmp, err := newSandboxDir(c.Temp, filepath.Join(c.Prefix, "bin/brew"), policy.Warn)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(tmp) }() //fsx:allow brew's Mktemp for the sandbox, outside the prefix
-	home, payloadPath, cleanup, err := r.scratch(r.payload(action, extra, raw, ph), tmp)
+	defer func() {
+		if err != nil && policy.Debug && !c.cask() {
+			r.logf("==> %s\n%s", retainedMessage, tmp)
+			return
+		}
+		chmodRemoveAll(tmp)
+	}()
+	return r.runChildIn(tmp, action, extra, raw, ph)
+}
+
+func (r *runner) runChildIn(tmp, action string, extra json.RawMessage, raw []json.RawMessage, ph phase) error {
+	c, policy := r.c, r.c.SandboxPolicy
+	var scratchDir string
+	if c.cask() && c.Scratch != nil {
+		var err error
+		if scratchDir, err = c.Scratch.Dir(); err != nil {
+			return err
+		}
+	}
+	home, payloadPath, cleanup, err := r.scratch(r.payload(action, extra, raw, ph, scratchDir), tmp)
 	if err != nil {
 		return err
 	}
@@ -316,29 +343,35 @@ func (r *runner) runChild(action string, extra json.RawMessage, raw []json.RawMe
 		r.serve(conn, raw, ph, result)
 	})
 
-	needsParent := slices.ContainsFunc(raw, func(b json.RawMessage) bool { var s step; return json.Unmarshal(b, &s) == nil && s.requiresSudo(true) })
+	needsParent := c.cask() && slices.ContainsFunc(raw, func(b json.RawMessage) bool { var s step; return json.Unmarshal(b, &s) == nil && s.requiresSudo(true) })
 	spec := sandbox.Spec{
 		Profile: sb.Profile(), Exe: policy.Child[0], Args: append(slices.Clone(policy.Child[1:]), payloadPath, hex.EncodeToString(sum[:])),
-		Env: r.childEnv(home, tmp, socketPath), Dir: tmp, Stdin: policy.Stdin, PassStdin: policy.PassStdin && !needsParent,
+		Env: r.childEnv(home, tmp, socketPath, needsParent), Dir: tmp, Stdin: policy.Stdin, PassStdin: policy.PassStdin && !needsParent,
 		Stdout: c.Log, Stderr: c.Err, Disclaim: policy.Disclaim, DisclaimVia: []string{policy.Child[0], sandbox.DisclaimCommand},
 	}
 	start := time.Now()
-	code, runErr := sandbox.Run(r.ctx, spec)
+	status, runErr := policy.Execute(r.ctx, spec)
 	_ = listener.Close()
 	served.Wait()
-	failed := runErr != nil || code != 0
-	r.recordLog(start, failed)
+	err = childEnd(result, status, runErr, spec)
+	r.recordLog(start, err != nil)
+	return err
+}
+
+var ErrInterrupted = errors.New("interrupted")
+
+func childEnd(result *childResult, status sandbox.Status, runErr error, spec sandbox.Spec) error {
 	switch {
 	case result.handlerErr != nil:
 		return result.handlerErr
 	case runErr != nil:
 		return runErr
-	case code == interruptExitCode:
-		return errors.New("interrupted")
+	case status.Interrupted():
+		return ErrInterrupted
 	case result.reported:
 		return childError(result.errData)
-	case code != 0:
-		return fmt.Errorf("Failure while executing; `%s` exited with %d.", strings.Join(spec.Argv(), " "), code) //nolint:staticcheck // brew's message, shown to the user
+	case !status.Success():
+		return fmt.Errorf("Failure while executing; `%s` %s.", sudo.ShellJoin(spec.Argv()), status.Reason()) //nolint:staticcheck // brew's message, shown to the user
 	}
 	return nil
 }
@@ -349,22 +382,22 @@ func childError(line string) error {
 		Message string `json:"m"`
 	}
 	if json.Unmarshal([]byte(line), &e) != nil {
-		return fmt.Errorf("An exception occurred within a child process:\n%s", line) //nolint:staticcheck // brew's message, shown to the user
+		return fmt.Errorf("An exception occurred within a child process:\n  %s", line) //nolint:staticcheck // brew's message, shown to the user
 	}
-	return fmt.Errorf("An exception occurred within a child process:\n%s: %s", e.Class, e.Message) //nolint:staticcheck // brew's message, shown to the user
+	return fmt.Errorf("An exception occurred within a child process:\n  %s: %s", e.Class, e.Message) //nolint:staticcheck // brew's message, shown to the user
 }
+
+func (p SandboxPolicy) verbose() bool { return p.Verbose || sudo.EnvTrue(verboseEnv) }
 
 func (r *runner) recordLog(start time.Time, failed bool) {
 	policy := r.c.SandboxPolicy
 	if r.c.cask() {
-		if failed && policy.Verbose {
-			_ = sandbox.RecordLog(start, sandbox.NoLogFile, failed, policy.Verbose, r.c.Log)
-		}
+		_ = sandbox.RecordLog(start, sandbox.NoLogFile, failed, policy.verbose(), r.c.Log)
 		return
 	}
 	logfile := filepath.Join(policy.Logs, r.c.Name, "postinstall.sandbox.log")
 	_ = os.MkdirAll(filepath.Dir(logfile), dirMode) //fsx:allow brew's formula log folder, outside the prefix
-	_ = sandbox.RecordLog(start, sandbox.LogTo(logfile), failed, policy.Verbose, r.c.Log)
+	_ = sandbox.RecordLog(start, sandbox.LogTo(logfile), failed, policy.verbose(), r.c.Log)
 }
 
 func (r *runner) scratch(p payload, tmp string) (home, payloadPath string, cleanup func(), err error) {
@@ -420,20 +453,23 @@ func originalPaths() string {
 	return strings.Join(dirs, string(os.PathListSeparator))
 }
 
-func (r *runner) childEnv(home, tmp, socket string) []string {
+func (r *runner) childEnv(home, tmp, socket string, privileged bool) []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
-		if !sensitiveName.MatchString(name) && name != homebrewPathEnv && name != "PATH" {
+		if !sensitiveName.MatchString(name) && name != homebrewPathEnv && name != "PATH" && name != messageChannelEnv {
 			env = append(env, kv)
 		}
 	}
-	env = append(env, "PATH="+originalPaths(),
+	env = append(env, "PATH="+originalPaths(), noBootsnapEnv+"=1",
 		"HOME="+home, "HOMEBREW_TEMP="+tmp, "TMPDIR="+tmp, "TEMP="+tmp, "TMP="+tmp,
 		errorPipeEnv+"="+socket,
 	)
+	if privileged {
+		env = append(env, messageChannelEnv+"=1")
+	}
 	if r.c.cask() {
-		return append(env, messageChannelEnv+"=1")
+		return env
 	}
 	return append(env, r.commonSandboxEnv(home, tmp)...)
 }
@@ -621,11 +657,6 @@ func (r *runner) profile(raw []json.RawMessage, ph phase, home, payloadPath, tmp
 	sb.AllowWritePath(tmp)
 	sb.AllowNetworkSubpath(tmp)
 	return sb, nil
-}
-
-func isDir(p string) bool {
-	fi, err := os.Stat(p)
-	return err == nil && fi.IsDir()
 }
 
 func (r *runner) writePaths(raw []json.RawMessage, ph phase) ([]string, error) {

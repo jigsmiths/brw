@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/jigsmiths/brw/internal/rubyre"
 )
 
 type kind int
@@ -40,6 +42,22 @@ type token struct {
 	wordParts [][]strPart
 	spaceBef  bool
 	line      int
+	ropts     rubyre.Options
+}
+
+func (l *lexer) regexOptions() rubyre.Options {
+	var opts rubyre.Options
+	for ; l.i < len(l.src) && strings.ContainsRune("imxo", l.src[l.i]); l.i++ {
+		switch l.src[l.i] {
+		case 'i':
+			opts |= rubyre.IgnoreCase
+		case 'm':
+			opts |= rubyre.Multiline
+		case 'x':
+			opts |= rubyre.Extended
+		}
+	}
+	return opts
 }
 
 var keywords = map[string]bool{
@@ -212,10 +230,7 @@ func (l *lexer) run() error {
 				if err != nil {
 					return err
 				}
-				for l.i < len(l.src) && strings.ContainsRune("imxo", l.src[l.i]) {
-					l.i++
-				}
-				l.emit(token{k: tRegex, s: joinLit(parts), spaceBef: space})
+				l.emit(token{k: tRegex, s: joinLit(parts), spaceBef: space, ropts: l.regexOptions()})
 				continue
 			}
 			parts, err := l.str(open, cl, typ == 'Q')
@@ -264,10 +279,7 @@ func (l *lexer) run() error {
 			if err != nil {
 				return err
 			}
-			for l.i < len(l.src) && strings.ContainsRune("imxo", l.src[l.i]) {
-				l.i++
-			}
-			l.emit(token{k: tRegex, s: joinLit(parts), spaceBef: space})
+			l.emit(token{k: tRegex, s: joinLit(parts), spaceBef: space, ropts: l.regexOptions()})
 		default:
 			op := ""
 			for _, o := range []string{"**", "=>", "==", "!=", "=~", "!~", "<=>", "<=", ">=", "&&", "||", "<<", "->", "...", "..", "+=", "-=", "||=", "&&="} {
