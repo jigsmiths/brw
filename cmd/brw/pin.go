@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sync"
 
 	"github.com/jigsmiths/brw/internal/api"
-	"github.com/jigsmiths/brw/internal/cellar"
 	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/pin"
 	"github.com/jigsmiths/brw/internal/racks"
@@ -95,26 +93,4 @@ func pinOrUnpin(e *env, verb string, args []string) error {
 		}
 		return errors.Join(failed...)
 	})
-}
-
-func pinnedList(prefix string, versions bool) (string, error) {
-	names, err := cellar.Prefix(prefix).Names()
-	if err != nil {
-		return "", err
-	}
-	var out []string
-	for _, n := range names {
-		if !pin.Pinned(prefix, n) {
-			continue
-		}
-		if versions {
-			target, err := os.Readlink(filepath.Join(prefix, "var/homebrew/pinned", n))
-			if err != nil {
-				return "", err
-			}
-			n += " " + filepath.Base(target)
-		}
-		out = append(out, n)
-	}
-	return lines(out), nil
 }
