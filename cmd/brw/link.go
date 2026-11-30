@@ -16,6 +16,7 @@ import (
 	"github.com/jigsmiths/brw/internal/link"
 	"github.com/jigsmiths/brw/internal/lock"
 	"github.com/jigsmiths/brw/internal/racks"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 func linkCommand(e *env, args []string) error {
@@ -227,7 +228,7 @@ func (l *linker) formula(name string) (*api.Formula, bool) {
 }
 
 func (l *linker) warn(format string, args ...any) {
-	_, _ = fmt.Fprintf(l.e.err, "brw: warning: "+format+"\n", args...)
+	ui.Warningf(l.e.err, format, args...)
 }
 
 func (l *linker) pathHint(k cellar.Keg) {

@@ -13,6 +13,7 @@ import (
 	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/pin"
 	"github.com/jigsmiths/brw/internal/racks"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 func pinCommand(e *env, args []string) error { return pinOrUnpin(e, "pin", args) }
@@ -77,11 +78,11 @@ func pinOrUnpin(e *env, verb string, args []string) error {
 			case t.rack == "" && verb == "pin":
 				failed = append(failed, fmt.Errorf("%s not installed", t.name))
 			case t.rack == "":
-				_, _ = fmt.Fprintf(e.err, "brw: %s not installed\n", t.name)
+				ui.Errorf(e.err, "%s not installed", t.name)
 			case verb == "pin" && pin.Pinned(prefix, t.rack):
-				_, _ = fmt.Fprintf(e.err, "brw: warning: %s already pinned\n", t.name)
+				ui.Warningf(e.err, "%s already pinned", t.name)
 			case verb == "unpin" && !pin.Pinned(prefix, t.rack):
-				_, _ = fmt.Fprintf(e.err, "brw: warning: %s not pinned\n", t.name)
+				ui.Warningf(e.err, "%s not pinned", t.name)
 			case verb == "pin":
 				if err := pin.Pin(root, finder.Installed(t.rack)); err != nil {
 					failed = append(failed, fmt.Errorf("%s: %w", t.name, err))

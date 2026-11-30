@@ -18,6 +18,7 @@ import (
 	"github.com/jigsmiths/brw/internal/outdated"
 	"github.com/jigsmiths/brw/internal/platform"
 	"github.com/jigsmiths/brw/internal/tap"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 type outdatedJSON struct {
@@ -169,13 +170,13 @@ func (e *env) warnOtherTap(idx *api.Index, kegs []cellar.Keg, names []string) {
 	var missing []string
 	for _, name := range names {
 		if err := tapFormulaError(idx, kegs, name); err != nil {
-			_, _ = fmt.Fprintf(e.err, "brw: warning: not checking %s: %v\n", name, err)
+			ui.Warningf(e.err, "not checking %s: %v", name, err)
 			continue
 		}
 		missing = append(missing, name)
 	}
 	if len(missing) > 0 {
-		_, _ = fmt.Fprintf(e.err, "brw: warning: not checking formulae from other taps: %s\n", strings.Join(missing, ", "))
+		ui.Warningf(e.err, "not checking formulae from other taps: %s", strings.Join(missing, ", "))
 	}
 }
 

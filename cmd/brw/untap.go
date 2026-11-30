@@ -13,6 +13,7 @@ import (
 	"github.com/jigsmiths/brw/internal/lock"
 	"github.com/jigsmiths/brw/internal/tap"
 	"github.com/jigsmiths/brw/internal/trust"
+	"github.com/jigsmiths/brw/internal/ui"
 	"github.com/jigsmiths/brw/internal/uninstall"
 )
 
@@ -123,7 +124,7 @@ func (u untapper) untap(t tap.Tap) error {
 func (u untapper) uninstallPackages(t tap.Tap, in tapPackages) error {
 	list := strings.Join(in.names, "\n")
 	if os.Getenv("HOMEBREW_DEVELOPER") != "" && !u.force {
-		_, _ = fmt.Fprintf(u.e.err, "brw: warning: Untapping %s even though it contains the following installed %s:\n%s\n", t.Name, in.types(), list)
+		ui.Warningf(u.e.err, "Untapping %s even though it contains the following installed %s:\n%s", t.Name, in.types(), list)
 		return nil
 	}
 	if !u.force {

@@ -100,7 +100,7 @@ func TestUpdatePullsTapsTogetherAndReportsThemInOrder(t *testing.T) {
 	if err != nil || out != listingsUpdated+"Updated 1 tap (u/c).\n" {
 		t.Errorf("update = %q, %v", out, err)
 	}
-	want := "brw: warning: could not update u/a: a offline\nbrw: warning: could not update u/b: b offline\n"
+	want := "Warning: could not update u/a: a offline\nWarning: could not update u/b: b offline\n"
 	if w := e.err.(*bytes.Buffer).String(); w != want {
 		t.Errorf("stderr = %q, want %q", w, want)
 	}

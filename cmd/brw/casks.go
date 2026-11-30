@@ -23,6 +23,7 @@ import (
 	"github.com/jigsmiths/brw/internal/platform"
 	"github.com/jigsmiths/brw/internal/poststep"
 	"github.com/jigsmiths/brw/internal/progress"
+	"github.com/jigsmiths/brw/internal/ui"
 	"github.com/jigsmiths/brw/internal/uninstall"
 )
 
@@ -50,9 +51,9 @@ func installCasks(e *env, prefix, journal string, dryRun bool, trace tracing, ca
 		case !ok:
 			todo = append(todo, c)
 		case v == c.Version:
-			_, _ = fmt.Fprintf(e.err, "brw: warning: Not upgrading %s, the latest version is already installed\n", c.Token)
+			ui.Warningf(e.err, "Not upgrading %s, the latest version is already installed", c.Token)
 		default:
-			_, _ = fmt.Fprintf(e.err, "brw: warning: %s %s is installed and %s is available; run `brw upgrade %s` to upgrade it\n", c.Token, v, c.Version, c.Token)
+			ui.Warningf(e.err, "%s %s is installed and %s is available; run `brw upgrade %s` to upgrade it", c.Token, v, c.Version, c.Token)
 		}
 	}
 	if len(todo) == 0 {
@@ -72,7 +73,7 @@ func installCasks(e *env, prefix, journal string, dryRun bool, trace tracing, ca
 		for _, c := range todo {
 			names, err := e.dryRunDependencies(context.Background(), prefix, tag, caskIdx, c)
 			if err != nil {
-				_, _ = fmt.Fprintf(e.err, "brw: %s: %v\n", c.Token, err)
+				ui.Errorf(e.err, "%s: %v", c.Token, err)
 				errs = append(errs, err)
 				continue
 			}
@@ -115,7 +116,7 @@ func installCasks(e *env, prefix, journal string, dryRun bool, trace tracing, ca
 		failed := 0
 		for _, c := range todo {
 			if err := in.Install(context.Background(), c); err != nil {
-				_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+				ui.Error(e.err, err)
 				failed++
 			}
 		}
@@ -177,7 +178,7 @@ func resolveCasks(e *env, prefix, journal string, dryRun bool, trace tracing, to
 				return failedStep(err)
 			}
 			if len(rs) == 0 {
-				_, _ = fmt.Fprintf(e.err, "brw: warning: Not upgrading %s, the latest version is already installed\n", t)
+				ui.Warningf(e.err, "Not upgrading %s, the latest version is already installed", t)
 			}
 			stale = append(stale, rs...)
 		}
@@ -245,7 +246,7 @@ func runCaskUpgrades(e *env, root *fsx.Root, prefix, journal string, trace traci
 	for _, r := range upgrade {
 		u, err := prepareCaskUpgrade(ctx, e, root, prefix, journal, home, version, trace, idx, tag, fetcher, installed[r.Name])
 		if err != nil {
-			_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+			ui.Error(e.err, err)
 			failed = append(failed, r.Name)
 			continue
 		}
@@ -258,7 +259,7 @@ func runCaskUpgrades(e *env, root *fsx.Root, prefix, journal string, trace traci
 	var upgraded []string
 	for i, u := range prepared {
 		if err := u.Run(ctx); err != nil {
-			_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+			ui.Error(e.err, err)
 			failed = append(failed, ready[i].Name)
 			continue
 		}
@@ -447,7 +448,7 @@ func reinstallCasks(e *env, prefix, journal string, dryRun bool, trace tracing, 
 			return err
 		}
 		if _, pinned := caskroom.Pinned(prefix, c.Token); pinned {
-			_, _ = fmt.Fprintf(e.err, "brw: %s is pinned. You must unpin it to reinstall.\n", cmp.Or(c.FullToken, c.Token))
+			ui.Errorf(e.err, "%s is pinned. You must unpin it to reinstall.", cmp.Or(c.FullToken, c.Token))
 			failed = append(failed, c.Token)
 			continue
 		}
@@ -485,7 +486,7 @@ func reinstallCasks(e *env, prefix, journal string, dryRun bool, trace tracing, 
 	var ready []api.Cask
 	for _, c := range todo {
 		if _, err := fetcher.Fetch(ctx, c); err != nil {
-			_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+			ui.Error(e.err, err)
 			failed = append(failed, c.Token)
 			continue
 		}
@@ -511,12 +512,12 @@ func reinstallCasks(e *env, prefix, journal string, dryRun bool, trace tracing, 
 		for _, c := range ready {
 			explicit := recordedExplicit(prefix, c.Token, e.caskOpts.explicit)
 			if err := uninstallKeepingFolders(e, root, prefix, home, installed, c.Token, trace); err != nil {
-				_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+				ui.Error(e.err, err)
 				failed = append(failed, c.Token)
 				continue
 			}
 			if err := installReinstalledCask(ctx, e, root, prefix, journal, home, version, tag, explicit, caskIdx, fetcher, trace, c); err != nil {
-				_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+				ui.Error(e.err, err)
 				failed = append(failed, c.Token)
 			}
 		}
@@ -586,7 +587,7 @@ func (e *env) checkDependentCasks(named []string, casks, installed []caskroom.Ca
 	}
 	idx, err := e.caskIndex(context.Background(), "")
 	if err != nil {
-		_, _ = fmt.Fprintf(e.err, "brw: warning: not checking for casks that need these: %v\n", err)
+		ui.Warningf(e.err, "not checking for casks that need these: %v", err)
 		return nil
 	}
 	var required, dependents []string

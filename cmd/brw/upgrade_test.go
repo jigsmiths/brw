@@ -81,7 +81,7 @@ func TestUpgradeOfANamedFormulaFromAnotherTap(t *testing.T) {
 
 func TestUpgradeAndOutdatedWarnAboutFormulaeFromOtherTaps(t *testing.T) {
 	e, prefix := otherTapStore(t)
-	const want = "brw: warning: not checking formulae from other taps: fort, vault\n"
+	const want = "Warning: not checking formulae from other taps: fort, vault\n"
 	for _, cmd := range []string{"upgrade", "outdated"} {
 		e.err.(*bytes.Buffer).Reset()
 		if _, err := runCmd(t, e, cmd, "-prefix", prefix); err != nil {
@@ -454,7 +454,7 @@ func TestUpgradeOnlyTheNamedCask(t *testing.T) {
 	if err != nil || out != "" {
 		t.Errorf("a current cask: out = %q, err = %v", out, err)
 	}
-	if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, "brw: warning: Not upgrading app, the latest version is already installed\n") {
+	if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, "Warning: Not upgrading app, the latest version is already installed\n") {
 		t.Errorf("stderr = %q", w)
 	}
 	makeCaskOutdated(t, prefix, "app")

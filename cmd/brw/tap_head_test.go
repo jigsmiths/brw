@@ -103,7 +103,7 @@ func TestInstallHEADBuildsFromTheRepository(t *testing.T) {
 	if out, err := runCmd(t, e, "install", "-prefix", prefix, "--HEAD", "u/t/tool"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if want := "brw: warning: u/t/tool " + version + " is already installed and up-to-date.\nTo reinstall HEAD, run:\n  brw reinstall tool\n"; !strings.Contains(e.err.(interface{ String() string }).String(), want) {
+	if want := "Warning: u/t/tool " + version + " is already installed and up-to-date.\nTo reinstall HEAD, run:\n  brw reinstall tool\n"; !strings.Contains(e.err.(interface{ String() string }).String(), want) {
 		t.Errorf("stderr:\n%s\nwant %q", e.err, want)
 	}
 }

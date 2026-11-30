@@ -18,6 +18,7 @@ import (
 	"github.com/jigsmiths/brw/internal/link"
 	"github.com/jigsmiths/brw/internal/lock"
 	"github.com/jigsmiths/brw/internal/racks"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 type (
@@ -89,7 +90,7 @@ func (r *Remover) printf(w io.Writer, format string, args ...any) {
 }
 
 func (r *Remover) warn(format string, args ...any) {
-	r.printf(r.Warn, "brw: warning: "+format+"\n", args...)
+	ui.Warningf(r.Warn, format, args...)
 }
 
 func (r *Remover) rackKegs(name string) []cellar.Keg {
@@ -205,7 +206,7 @@ func (r *Remover) removeRack(x rack, o Options) (err error) {
 
 	k := x.kegs[0]
 	if _, pinned := r.cellar().Pinned(x.name); pinned {
-		r.printf(r.Warn, "brw: %s is pinned. You must unpin it to uninstall.\n", x.name)
+		ui.Errorf(r.Warn, "%s is pinned. You must unpin it to uninstall.", x.name)
 		return nil
 	}
 	r.printf(r.Out, "Uninstalling %s... (%s)\n", r.kegPath(k), r.abv(k.Path))

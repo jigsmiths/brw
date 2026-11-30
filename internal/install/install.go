@@ -26,6 +26,7 @@ import (
 	"github.com/jigsmiths/brw/internal/poststep"
 	"github.com/jigsmiths/brw/internal/relocate"
 	"github.com/jigsmiths/brw/internal/sbom"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 type Installer struct {
@@ -369,7 +370,7 @@ func (in *Installer) leaveOldKegs(it Item) (*oldKegs, error) {
 			return
 		}
 		if err := in.Linker.Link(keg(current)); err != nil {
-			in.logf("brw: could not link %s %s again: %v", f.Name, current.Version, err)
+			ui.Errorf(in.Log, "could not link %s %s again: %v", f.Name, current.Version, err)
 		}
 	}
 	for _, k := range it.Upgrade {
@@ -397,14 +398,14 @@ func (in *Installer) leaveOldKegs(it Item) (*oldKegs, error) {
 	}
 	old.restore = func() {
 		if err := in.Root.Rename(backup, kegPath); err != nil {
-			in.logf("brw: could not put %s back: %v", kegPath, err)
+			ui.Errorf(in.Log, "could not put %s back: %v", kegPath, err)
 			return
 		}
 		relink()
 	}
 	old.commit = func() {
 		if err := in.Root.RemoveKeg(backup); err != nil {
-			in.logf("brw: could not remove %s: %v; brw cleanup will", backup, err)
+			ui.Errorf(in.Log, "could not remove %s: %v; brw cleanup will", backup, err)
 		}
 	}
 	return old, nil

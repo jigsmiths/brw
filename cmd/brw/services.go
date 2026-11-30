@@ -21,6 +21,7 @@ import (
 	"github.com/jigsmiths/brw/internal/rb"
 	"github.com/jigsmiths/brw/internal/services"
 	"github.com/jigsmiths/brw/internal/sudo"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 const (
@@ -28,10 +29,9 @@ const (
 	worldWritable = 0o002
 	groupWritable = 0o020
 
-	ansiBlue   = "\x1b[34m"
-	ansiBold   = "\x1b[1m"
-	ansiYellow = "\x1b[33m"
-	ansiReset  = "\x1b[0m"
+	ansiBlue  = "\x1b[34m"
+	ansiBold  = "\x1b[1m"
+	ansiReset = "\x1b[0m"
 )
 
 type serviceTarget struct {
@@ -78,13 +78,7 @@ func (e *env) color() bool {
 	return e.tty
 }
 
-func (e *env) opoo(format string, a ...any) {
-	if e.color() {
-		_, _ = fmt.Fprintf(e.err, "%sWarning%s: %s\n", ansiYellow, ansiReset, fmt.Sprintf(format, a...))
-		return
-	}
-	_, _ = fmt.Fprintf(e.err, "Warning: %s\n", fmt.Sprintf(format, a...))
-}
+func (e *env) opoo(format string, a ...any) { ui.Warningf(e.err, format, a...) }
 
 func (e *env) root() bool { return e.uid == 0 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/jigsmiths/brw/internal/platform"
 	"github.com/jigsmiths/brw/internal/tap"
 	"github.com/jigsmiths/brw/internal/trust"
+	"github.com/jigsmiths/brw/internal/ui"
 	"github.com/jigsmiths/brw/internal/version"
 )
 
@@ -29,7 +30,7 @@ func (e *env) apiClient() (*api.Client, error) {
 		c = &api.Client{URL: api.DefaultURL, CaskURL: api.DefaultCaskURL, CacheDir: filepath.Join(dir, "brw")}
 	}
 	warned := *c
-	warned.Warn = func(msg string) { _, _ = fmt.Fprintln(e.err, "brw: warning:", msg) }
+	warned.Warn = func(msg string) { ui.Warningf(e.err, "%s", msg) }
 	return &warned, nil
 }
 
@@ -80,7 +81,7 @@ func (e *env) addTapFormulae(idx *api.Index, prefix string) error {
 		}
 		files, err := t.FormulaFiles()
 		if err != nil {
-			e.warnOnce(fmt.Sprintf("brw: warning: %v", err))
+			e.warnOnce(err.Error())
 			continue
 		}
 		names := slices.Sorted(maps.Keys(files))
@@ -99,7 +100,7 @@ func (e *env) addTapFormulae(idx *api.Index, prefix string) error {
 		}
 		alt, err := t.AltNames()
 		if err != nil {
-			e.warnOnce(fmt.Sprintf("brw: warning: %v", err))
+			e.warnOnce(err.Error())
 		}
 		idx.AddTap(t.Name, names, alt, func(name string) (api.Formula, json.RawMessage, error) {
 			if !trusted(name) {
@@ -174,13 +175,13 @@ func (e *env) caskOverTapFormula(name string, f *api.Formula, casks func() (*api
 	if !ok {
 		return nil, nil
 	}
-	_, _ = fmt.Fprintf(e.err, "brw: warning: Treating %s as a cask. For the formula, use %s or specify the `--formula` flag. "+
-		"To silence this message, use the `--cask` flag.\n", name, f.FullName)
+	ui.Warningf(e.err, "Treating %s as a cask. For the formula, use %s or specify the `--formula` flag. "+
+		"To silence this message, use the `--cask` flag.", name, f.FullName)
 	return c, nil
 }
 
 func untrustedTapWarning(name string) string {
-	return fmt.Sprintf("brw: warning: Skipping %s because it is not trusted. Run `brw trust %s` to trust it.", name, name)
+	return fmt.Sprintf("Skipping %s because it is not trusted. Run `brw trust %s` to trust it.", name, name)
 }
 
 type warnings struct {
@@ -212,7 +213,7 @@ func (e *env) warnUntrusted(tap string) {
 func (e *env) warnOnce(msg string) {
 	w := e.warned
 	if w == nil {
-		_, _ = fmt.Fprintln(e.err, msg)
+		ui.Warningf(e.err, "%s", msg)
 		return
 	}
 	w.mu.Lock()
@@ -224,7 +225,7 @@ func (e *env) warnOnce(msg string) {
 		w.seen = map[string]bool{}
 	}
 	w.seen[msg] = true
-	_, _ = fmt.Fprintln(e.err, msg)
+	ui.Warningf(e.err, "%s", msg)
 }
 
 func (e *env) caskIndex(ctx context.Context, prefix string) (*api.CaskIndex, error) {
@@ -254,12 +255,12 @@ func (e *env) caskIndex(ctx context.Context, prefix string) (*api.CaskIndex, err
 func (e *env) addTapCasks(idx *api.CaskIndex, t tap.Tap, store *trust.Store) {
 	tag, err := platform.Tag(e.host)
 	if err != nil {
-		_, _ = fmt.Fprintln(e.err, "brw: warning:", err)
+		ui.Warningf(e.err, "%v", err)
 		return
 	}
 	casks, err := t.Casks(tag)
 	if err != nil {
-		_, _ = fmt.Fprintln(e.err, "brw: warning:", err)
+		ui.Warningf(e.err, "%v", err)
 		return
 	}
 	if len(casks) == 0 || !trust.Required() {
