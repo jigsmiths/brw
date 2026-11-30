@@ -444,6 +444,39 @@ func TestInstallLinksABinaryNamedByItsPathInThePrefix(t *testing.T) {
 	}
 }
 
+func TestInstallLinksABinaryOutsideThePrefix(t *testing.T) {
+	ti := newTestInstall(t, appTarball)
+	target := filepath.Join(t.TempDir(), "bin/tool")
+	if err := ti.in.Install(context.Background(), ti.cask(t, `[{"binary":["tool",{"target":"`+target+`"}]}]`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := readLink(t, target); got != filepath.Join(ti.prefix, "Caskroom/app/1.0/tool") {
+		t.Errorf("%s -> %s", target, got)
+	}
+	if want := "==> Linking Binary 'tool' to '" + target + "'\n"; !strings.Contains(ti.out.String(), want) {
+		t.Errorf("output = %q, want it to contain %q", ti.out.String(), want)
+	}
+}
+
+func TestInstallLinksABinaryIntoALockedFolderWithSudo(t *testing.T) {
+	ti := newTestInstall(t, appTarball)
+	f := &fakeExec{running: map[string]int{}, fail: map[string]bool{}}
+	ti.in.Exec, ti.in.Run = f.exec, f.run
+	dir := t.TempDir()
+	lock(t, dir)
+	target := filepath.Join(dir, "tool")
+	if err := ti.in.Install(context.Background(), ti.cask(t, `[{"binary":["tool",{"target":"`+target+`"}]}]`)); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(ti.prefix, "Caskroom/app/1.0/tool")
+	if got := readLink(t, target); got != source {
+		t.Errorf("%s -> %s", target, got)
+	}
+	if got, want := f.ran("/usr/bin/sudo"), []string{"/usr/bin/sudo -E -- /bin/ln " + lnNoDereference() + " -f -s -- " + source + " " + target}; !slices.Equal(got, want) {
+		t.Errorf("sudo calls = %q, want %q", got, want)
+	}
+}
+
 func TestInstallMovesAnAppToATargetOutsideTheAppFolder(t *testing.T) {
 	ti := newTestInstall(t, appTarball)
 	target := filepath.Join(t.TempDir(), "Elsewhere/App.app")

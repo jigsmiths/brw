@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -251,9 +252,6 @@ const (
 func (in *Installer) checkTargets(c api.Cask, p installPlan, owned map[string]bool) ([]linkAction, error) {
 	links := make([]linkAction, len(p.links))
 	for i, m := range p.links {
-		if _, err := in.prefixRel(m.target); err != nil {
-			return nil, fmt.Errorf("%s: %w", c.Token, err)
-		}
 		if filepath.IsAbs(m.source) && !in.inside(in.Where.AppDir, m.source) && !in.inside(in.Where.Prefix, m.source) {
 			return nil, fmt.Errorf("%s: %s source %s: outside %s and %s: %w", c.Token, m.kind, m.source, in.Where.AppDir, in.Where.Prefix, ErrUnsupported)
 		}
@@ -393,6 +391,44 @@ func (in *Installer) linkBinary(ctx context.Context, staged string, m move, acti
 	if err != nil {
 		return brewError("It seems the symlink source '%s' is not there.", source)
 	}
+	if in.inside(in.Where.Prefix, m.target) {
+		err = in.linkInPrefix(ctx, source, m, action, undo)
+	} else {
+		err = in.linkOutsidePrefix(ctx, source, m, action, undo)
+	}
+	if err != nil || m.kind != "binary" {
+		return err
+	}
+	return in.makeExecutable(real)
+}
+
+func (in *Installer) linkOutsidePrefix(ctx context.Context, source string, m move, action linkAction, undo *[]func() error) error {
+	if action == overwrite {
+		in.warnf("It seems there is already a %s at '%s'; overwriting.", linkNames[m.kind], m.target)
+		if err := in.gainPermissionsRemove(ctx, m.target); err != nil {
+			return err
+		}
+	}
+	in.logf("==> Linking %s '%s' to '%s'", linkNames[m.kind], filepath.Base(m.source), m.target)
+	if err := in.gainPermissionsMkpath(ctx, filepath.Dir(m.target)); err != nil {
+		return err
+	}
+	if err := in.sudoIfNeeded(ctx, "/bin/ln", lnNoDereference(), "-f", "-s", "--", source, m.target); err != nil {
+		return err
+	}
+	*undo = append(*undo, func() error { return in.gainPermissionsRemove(context.WithoutCancel(ctx), m.target) })
+	return nil
+}
+
+// lnNoDereference is -h only on macOS, as in brew: uutils ln, Ubuntu's default, reads -h as --help.
+func lnNoDereference() string {
+	if runtime.GOOS == "darwin" {
+		return "-h"
+	}
+	return "-n"
+}
+
+func (in *Installer) linkInPrefix(ctx context.Context, source string, m move, action linkAction, undo *[]func() error) error {
 	rel, err := in.prefixRel(m.target)
 	if err != nil {
 		return err
@@ -419,10 +455,7 @@ func (in *Installer) linkBinary(ctx context.Context, staged string, m move, acti
 		return err
 	}
 	*undo = append(*undo, func() error { return in.Root.Remove(rel) })
-	if m.kind != "binary" {
-		return nil
-	}
-	return in.makeExecutable(real)
+	return nil
 }
 
 func (in *Installer) makeExecutable(path string) error {
