@@ -429,6 +429,7 @@ func (e *env) caskInstaller(root *fsx.Root, prefix, appDir, home, cacheDir strin
 		Host:        e.host,
 		Sandbox:     poststep.Sandboxed,
 		CacheDir:    cacheDir,
+		Self:        poststep.UpgradeSafeExecutable(prefix, cacheDir),
 		Log:         e.out,
 		Warn:        e.err,
 		Verbose:     trace.Verbose,
