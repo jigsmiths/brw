@@ -12,6 +12,7 @@ import (
 
 	"github.com/jigsmiths/brw/internal/api"
 	"github.com/jigsmiths/brw/internal/tap"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 func updateCommand(e *env, args []string) error {
@@ -70,12 +71,12 @@ func (e *env) pullTaps(ctx context.Context, prefix string) ([]string, error) {
 	}
 	wg.Wait()
 	if tokenRejected.Load() {
-		_, _ = fmt.Fprintln(e.err, "brw: warning: GitHub rejected HOMEBREW_GITHUB_API_TOKEN; checking taps without it")
+		ui.Warningf(e.err, "GitHub rejected HOMEBREW_GITHUB_API_TOKEN; checking taps without it")
 	}
 	var updated []string
 	for i, r := range results {
 		if r.err != nil {
-			_, _ = fmt.Fprintf(e.err, "brw: warning: could not update %s: %v\n", taps[i].Name, r.err)
+			ui.Warningf(e.err, "could not update %s: %v", taps[i].Name, r.err)
 			continue
 		}
 		if r.changed {

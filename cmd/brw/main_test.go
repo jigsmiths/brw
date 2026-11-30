@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,6 +40,16 @@ func shortTempDir(t *testing.T) string {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return dir
+}
+
+func TestExitStatus(t *testing.T) {
+	var w bytes.Buffer
+	if got := exitStatus(&w, nil); got != 0 || w.Len() != 0 {
+		t.Errorf("nil error: status %d, output %q", got, w.String())
+	}
+	if got := exitStatus(&w, errors.New("boom")); got != 1 || w.String() != "Error: boom\n" {
+		t.Errorf("status %d, output %q", got, w.String())
+	}
 }
 
 func TestFormatVersions(t *testing.T) {

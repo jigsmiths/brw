@@ -19,6 +19,7 @@ import (
 	"github.com/jigsmiths/brw/internal/link"
 	"github.com/jigsmiths/brw/internal/outdated"
 	"github.com/jigsmiths/brw/internal/racks"
+	"github.com/jigsmiths/brw/internal/ui"
 	"github.com/jigsmiths/brw/internal/version"
 )
 
@@ -32,6 +33,10 @@ func upgradeCommand(e *env, args []string) error {
 	fs.BoolVar(&o.GreedyLatest, "greedy-latest", false, "include unversioned casks")
 	fs.BoolVar(&o.GreedyAutoUpdates, "greedy-auto-updates", false, "include casks that update themselves")
 	fetchHead := fs.Bool("fetch-HEAD", false, "fetch each HEAD formula's repository and upgrade it if there is a newer commit")
+	dirs := caskDirFlags(fs)
+	var force bool
+	fs.BoolVar(&force, "force", false, "when upgrading casks, overwrite existing files")
+	fs.BoolVar(&force, "f", false, "when upgrading casks, overwrite existing files")
 	trace := traceFlags(fs)
 	names, err := parse(fs, args)
 	if err != nil {
@@ -41,6 +46,12 @@ func upgradeCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := dirs.rejectWithFormula(fs, formulaOnly); err != nil {
+		return err
+	}
+	home, _ := os.UserHomeDir()
+	e.caskOpts = dirs.options(fs, home)
+	e.caskOpts.force = force
 	prefix, err := filepath.Abs(*prefixArg)
 	if err != nil {
 		return err
@@ -228,10 +239,10 @@ func resolveFormulae(e *env, prefix, journal string, dryRun, fetchHead bool, nam
 			case i < 0:
 				f, group, _ := outdated.Formula(idx, rack, finder.Installed(rack))
 				if def := cellar.Prefix(prefix).DefaultKeg(group); f.Versions.Head != "" && def.Receipt.IsHeadBuild() {
-					_, _ = fmt.Fprintf(e.err, "brw: warning: %s %s already installed\n", f.FullName, def.Version)
+					ui.Warningf(e.err, "%s %s already installed", f.FullName, def.Version)
 					continue
 				}
-				_, _ = fmt.Fprintf(e.err, "brw: warning: %s %s already installed\n", rack, pkgVersionOf(f.Versions.Stable, f.Revision))
+				ui.Warningf(e.err, "%s %s already installed", rack, pkgVersionOf(f.Versions.Stable, f.Revision))
 			case stale[i].Pinned:
 				pinned = append(pinned, stale[i])
 			default:
@@ -270,14 +281,14 @@ func resolveFormulae(e *env, prefix, journal string, dryRun, fetchHead bool, nam
 
 func applyPlan(e *env, prefix, journal, downloads string, dryRun bool, what string, plan *install.Plan, planErrs, failures []error, builds func(*install.Installer), onDone func(name string)) error {
 	for _, err := range planErrs {
-		_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+		ui.Error(e.err, err)
 	}
 	if len(planErrs) > 0 {
 		failures = append(failures, fmt.Errorf("%d formulae cannot be %s", len(planErrs), what))
 	}
 	for _, it := range plan.Items {
 		for _, w := range it.Warnings {
-			_, _ = fmt.Fprintln(e.err, "brw: warning:", w)
+			ui.Warningf(e.err, "%s", w)
 		}
 	}
 	if len(plan.Items) == 0 {
@@ -362,7 +373,7 @@ func cleanAfterUpgrade(e *env, root *fsx.Root, prefix string, it install.Item) {
 		Now: time.Now, Out: &out, Warn: e.err, LocksHeld: true, // the installer still holds them
 	}
 	if err := c.OldKegs([]string{it.Formula.Name}); err != nil {
-		_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+		ui.Error(e.err, err)
 	}
 	if out.Len() > 0 {
 		_, _ = fmt.Fprintf(e.out, "==> Running `brw cleanup %s`...\n%s", it.Formula.Name, out.String())

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jigsmiths/brw/internal/fsx"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 const (
@@ -61,7 +62,7 @@ type Actions map[string]Action
 func ChildMain(args []string, stdout, stderr io.Writer, actions Actions) int {
 	conn, in, err := dialParent()
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "brw: %v\n", err)
+		ui.Error(stderr, err)
 		return childFailureExit
 	}
 	defer func() { _ = conn.Close() }()

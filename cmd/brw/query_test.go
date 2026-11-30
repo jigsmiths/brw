@@ -401,7 +401,7 @@ func TestOfflineWarnsOnStderr(t *testing.T) {
 	if err != nil || got != "json-c\n" {
 		t.Fatalf("offline search = %q, %v", got, err)
 	}
-	if w := offline.err.(*bytes.Buffer).String(); !strings.HasPrefix(w, "brw: warning: using the cached formula list") {
+	if w := offline.err.(*bytes.Buffer).String(); !strings.HasPrefix(w, "Warning: using the cached formula list") {
 		t.Errorf("stderr = %q", w)
 	}
 }

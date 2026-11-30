@@ -16,7 +16,7 @@ import (
 )
 
 func (in *Installer) Upgrade(ctx context.Context, old caskroom.Cask, c api.Cask) error {
-	u, err := in.PrepareUpgrade(ctx, old, c)
+	u, err := in.PrepareUpgrade(ctx, old, in.Where, c)
 	if err != nil {
 		return err
 	}
@@ -57,6 +57,21 @@ func readFile(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func TestUpgradeRelinksABinaryOutsideThePrefix(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "tool")
+	ti, _, c := upgradable(t, `[{"binary":["tool",{"target":"`+target+`"}]}]`)
+	if err := ti.in.Upgrade(context.Background(), installedCask(t, ti.prefix), c); err != nil {
+		t.Fatal(err)
+	}
+	if got := readLink(t, target); got != filepath.Join(ti.prefix, "Caskroom/app/2.0/tool") {
+		t.Errorf("%s -> %s", target, got)
+	}
+	want := "==> Unlinking Binary '" + target + "'\n==> Linking Binary 'tool' to '" + target + "'\n"
+	if !strings.Contains(ti.out.String(), want) {
+		t.Errorf("output = %q, want it to contain %q", ti.out.String(), want)
+	}
 }
 
 func TestUpgradeAppAndBinaries(t *testing.T) {
@@ -121,7 +136,7 @@ func TestUpgradeKeepsWhetherTheCaskWasRequested(t *testing.T) {
 
 func TestUpgradeRefusesBeforeChangingAnything(t *testing.T) {
 	ti, _, c := upgradable(t, appArtifacts)
-	c.Artifacts = raws(t, `[{"suite":["App"]}]`)
+	c.Artifacts = raws(t, `[{"app_image":["App"]}]`)
 	if err := ti.in.Upgrade(context.Background(), installedCask(t, ti.prefix), c); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("err = %v, want ErrUnsupported", err)
 	}

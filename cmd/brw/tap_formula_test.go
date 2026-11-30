@@ -189,7 +189,7 @@ func TestOutdatedWarnsAboutAFormulaBrwCannotRead(t *testing.T) {
 	if _, err := runCmd(t, e, "outdated", "-prefix", prefix, "--formula"); err != nil {
 		t.Fatal(err)
 	}
-	if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, "brw: warning: not checking bad: u/t/bad: unsupported") {
+	if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, "Warning: not checking bad: u/t/bad: unsupported") {
 		t.Errorf("stderr = %q", w)
 	}
 }

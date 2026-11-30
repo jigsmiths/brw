@@ -16,6 +16,7 @@ import (
 	"github.com/jigsmiths/brw/internal/deps"
 	"github.com/jigsmiths/brw/internal/outdated"
 	"github.com/jigsmiths/brw/internal/platform"
+	"github.com/jigsmiths/brw/internal/ui"
 	"github.com/jigsmiths/brw/internal/version"
 )
 
@@ -133,7 +134,7 @@ func ShadowingText(f *api.Formula, env Env, shadows string) (string, error) {
 	}
 	b.WriteByte('\n')
 	if shadows != "" {
-		fmt.Fprintf(&b, "Warning: `%s` shadows `%s/%s`.\n", f.Name, shadows, f.Name)
+		ui.Warningf(&b, "`%s` shadows `%s/%s`.", f.Name, shadows, f.Name)
 	}
 
 	if f.Desc != "" {

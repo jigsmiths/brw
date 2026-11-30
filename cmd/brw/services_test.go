@@ -241,12 +241,13 @@ func TestServicesStartLoadedButNotRunningStillStarts(t *testing.T) {
 func TestServicesMessagesAreColoredOnATerminal(t *testing.T) {
 	e, prefix, _, _ := servicesEnv(t)
 	e.tty = true
+	t.Setenv("HOMEBREW_COLOR", "1")
 	out, err := runCmd(t, e, "services", "start", "-prefix", prefix, "foo")
 	want := "\x1b[34m==>\x1b[1m Successfully started `foo` (label: sh.brew.foo)\x1b[0m\n"
 	if err != nil || out != want {
 		t.Errorf("out = %q, want %q, %v", out, want, err)
 	}
-	if _, err := runCmd(t, e, "services", "stop", "-prefix", prefix, "plain"); err != nil || !strings.HasPrefix(stderr(e), "\x1b[33mWarning\x1b[0m: ") {
+	if _, err := runCmd(t, e, "services", "stop", "-prefix", prefix, "plain"); err != nil || !strings.HasPrefix(stderr(e), "\x1b[33mWarning:\x1b[0m ") {
 		t.Errorf("stderr = %q, %v", stderr(e), err)
 	}
 }

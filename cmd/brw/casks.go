@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,10 +23,11 @@ import (
 	"github.com/jigsmiths/brw/internal/platform"
 	"github.com/jigsmiths/brw/internal/poststep"
 	"github.com/jigsmiths/brw/internal/progress"
+	"github.com/jigsmiths/brw/internal/ui"
 	"github.com/jigsmiths/brw/internal/uninstall"
 )
 
-func installCasks(e *env, prefix, journal, appDirArg, keyboardLayoutDirArg string, dryRun, adopt bool, trace tracing, casks []api.Cask) error {
+func installCasks(e *env, prefix, journal string, dryRun bool, trace tracing, casks []api.Cask) error {
 	e.setTracing(trace)
 	tag, err := platform.Tag(e.host)
 	if err != nil {
@@ -48,9 +51,9 @@ func installCasks(e *env, prefix, journal, appDirArg, keyboardLayoutDirArg strin
 		case !ok:
 			todo = append(todo, c)
 		case v == c.Version:
-			_, _ = fmt.Fprintf(e.err, "brw: warning: Not upgrading %s, the latest version is already installed\n", c.Token)
+			ui.Warningf(e.err, "Not upgrading %s, the latest version is already installed", c.Token)
 		default:
-			_, _ = fmt.Fprintf(e.err, "brw: warning: %s %s is installed and %s is available; run `brw upgrade %s` to upgrade it\n", c.Token, v, c.Version, c.Token)
+			ui.Warningf(e.err, "%s %s is installed and %s is available; run `brw upgrade %s` to upgrade it", c.Token, v, c.Version, c.Token)
 		}
 	}
 	if len(todo) == 0 {
@@ -70,7 +73,7 @@ func installCasks(e *env, prefix, journal, appDirArg, keyboardLayoutDirArg strin
 		for _, c := range todo {
 			names, err := e.dryRunDependencies(context.Background(), prefix, tag, caskIdx, c)
 			if err != nil {
-				_, _ = fmt.Fprintf(e.err, "brw: %s: %v\n", c.Token, err)
+				ui.Errorf(e.err, "%s: %v", c.Token, err)
 				errs = append(errs, err)
 				continue
 			}
@@ -82,49 +85,27 @@ func installCasks(e *env, prefix, journal, appDirArg, keyboardLayoutDirArg strin
 		return errors.Join(append(errs, err)...)
 	}
 
-	appDir := "/Applications"
-	if appDirArg != "" {
-		if appDir, err = filepath.Abs(appDirArg); err != nil {
-			return err
-		}
-	}
-	keyboardLayoutDir, explicitDirs := cask.DefaultKeyboardLayoutDir, map[string]string{}
-	if keyboardLayoutDirArg != "" {
-		if keyboardLayoutDir, err = filepath.Abs(keyboardLayoutDirArg); err != nil {
-			return err
-		}
-		explicitDirs["keyboard_layoutdir"] = keyboardLayoutDir
-	}
-	if err := os.MkdirAll(appDir, 0o755); err != nil { //fsx:allow the applications folder, outside the prefix
-		return err
-	}
 	client, err := e.apiClient()
 	if err != nil {
 		return err
 	}
 	home, _ := os.UserHomeDir()
 	version, _ := buildInfo()
+	where, config := caskWhere(prefix, home, e.caskOpts.explicit)
 	return withRoot(prefix, journal, func(root *fsx.Root) error {
-		apps, err := fsx.Open(appDir, nil)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = apps.Close() }()
 		if err := install.MakeStandardDirs(root, e.host.OS); err != nil {
 			return err
 		}
-		in := e.caskInstaller(root, prefix, appDir, home, caskDownloads(client), trace)
-		in.Apps = apps
-		in.Where = in.Where.WithKeyboardLayoutDir(keyboardLayoutDir)
+		in := e.caskInstaller(root, prefix, where.AppDir, home, caskDownloads(client), trace)
+		in.Where, in.Config = where, config
 		in.Fetcher = &cask.Fetcher{Dir: caskDownloads(client)}
 		in.Now = time.Now
 		in.Version = version
-		in.Adopt = adopt
+		in.Adopt, in.Force = e.caskOpts.adopt, e.caskOpts.force
 		in.RuntimeDeps = e.runtimeDepsFor(context.Background(), prefix, tag, caskIdx, nil)
 		in.APIPath = filepath.Join(brewCache(), "api", "internal", "packages."+tag+".jws.json")
-		in.Config = cask.Config{Languages: macLanguages(), ExplicitAppDir: explicit(appDirArg, appDir), ExplicitDirs: explicitDirs}
 		in.SatisfyDependencies = func(ctx context.Context, c api.Cask) error {
-			return e.satisfyDependencies(ctx, prefix, journal, in, appDir, in.Config.ExplicitAppDir, tag, caskIdx, c)
+			return e.satisfyDependencies(ctx, prefix, journal, in, where, config, tag, caskIdx, c)
 		}
 		if e.tty {
 			display := progress.New(e.out, true)
@@ -135,7 +116,7 @@ func installCasks(e *env, prefix, journal, appDirArg, keyboardLayoutDirArg strin
 		failed := 0
 		for _, c := range todo {
 			if err := in.Install(context.Background(), c); err != nil {
-				_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+				ui.Error(e.err, err)
 				failed++
 			}
 		}
@@ -197,7 +178,7 @@ func resolveCasks(e *env, prefix, journal string, dryRun bool, trace tracing, to
 				return failedStep(err)
 			}
 			if len(rs) == 0 {
-				_, _ = fmt.Fprintf(e.err, "brw: warning: Not upgrading %s, the latest version is already installed\n", t)
+				ui.Warningf(e.err, "Not upgrading %s, the latest version is already installed", t)
 			}
 			stale = append(stale, rs...)
 		}
@@ -262,24 +243,22 @@ func runCaskUpgrades(e *env, root *fsx.Root, prefix, journal string, trace traci
 	var prepared []*cask.PreparedUpgrade
 	var ready []outdated.Result
 	var failed []string
+	var fetchErrs []error
 	for _, r := range upgrade {
-		u, closeApps, err := prepareCaskUpgrade(ctx, e, root, prefix, journal, home, version, trace, idx, tag, fetcher, installed[r.Name])
+		u, err := prepareCaskUpgrade(ctx, e, root, prefix, journal, home, version, trace, idx, tag, fetcher, installed[r.Name])
 		if err != nil {
-			_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+			fetchErrs = append(fetchErrs, err)
 			failed = append(failed, r.Name)
 			continue
 		}
-		defer closeApps()
 		prepared = append(prepared, u)
 		ready = append(ready, r)
 	}
-	if display != nil {
-		display.Close()
-	}
+	closeDisplayThenReport(e, display, fetchErrs)
 	var upgraded []string
 	for i, u := range prepared {
 		if err := u.Run(ctx); err != nil {
-			_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+			ui.Error(e.err, err)
 			failed = append(failed, ready[i].Name)
 			continue
 		}
@@ -291,41 +270,57 @@ func runCaskUpgrades(e *env, root *fsx.Root, prefix, journal string, trace traci
 	return upgraded, nil
 }
 
-const defaultAppDir = "/Applications"
+func closeDisplayThenReport(e *env, display *progress.Display, errs []error) {
+	if display != nil {
+		display.Close()
+	}
+	for _, err := range errs {
+		ui.Error(e.err, err)
+	}
+}
 
-func prepareCaskUpgrade(ctx context.Context, e *env, root *fsx.Root, prefix, journal, home, version string, trace tracing, idx *api.CaskIndex, tag string, fetcher *cask.Fetcher, old caskroom.Cask) (*cask.PreparedUpgrade, func(), error) {
+func prepareCaskUpgrade(ctx context.Context, e *env, root *fsx.Root, prefix, journal, home, version string, trace tracing, idx *api.CaskIndex, tag string, fetcher *cask.Fetcher, old caskroom.Cask) (*cask.PreparedUpgrade, error) {
 	e.setTracing(trace)
 	listed, ok := idx.LookupFrom(old.Tap, old.Token)
 	if !ok {
-		return nil, nil, fmt.Errorf("%s is not in the cask listing", old.Token)
+		return nil, fmt.Errorf("%s is not in the cask listing", old.Token)
 	}
 	c, err := listed.ForTag(tag)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	appDir := caskroom.AppDir(prefix, old.Token)
-	apps, err := fsx.Open(appDir, nil)
-	if err != nil {
-		return nil, nil, err
+	recorded := caskroom.ReadConfig(prefix, old.Token)
+	explicit := map[cask.DirKey]string{}
+	for key, dir := range recorded.Explicit {
+		explicit[cask.DirKey(key)] = dir
 	}
-	in := e.caskInstaller(root, prefix, appDir, home, fetcher.Dir, trace)
-	in.Apps = apps
-	in.Where = in.Where.WithKeyboardLayoutDir(caskroom.KeyboardLayoutDir(prefix, old.Token))
+	maps.Copy(explicit, e.caskOpts.explicit)
+	where, config := caskWhere(prefix, home, explicit)
+	in := e.caskInstaller(root, prefix, where.AppDir, home, fetcher.Dir, trace)
+	in.Where, in.Config = where, config
+	in.Force = e.caskOpts.force
 	in.Fetcher = fetcher
 	in.Now = time.Now
 	in.Version = version
 	in.APIPath = filepath.Join(brewCache(), "api", "internal", "packages."+tag+".jws.json")
-	in.Config = cask.Config{Languages: macLanguages(), ExplicitAppDir: caskroom.ExplicitAppDir(prefix, old.Token)}
 	in.RuntimeDeps = e.runtimeDepsFor(ctx, prefix, tag, idx, nil)
 	in.SatisfyDependencies = func(ctx context.Context, c api.Cask) error {
-		return e.satisfyDependencies(ctx, prefix, journal, in, defaultAppDir, "", tag, idx, c)
+		return e.satisfyDependencies(ctx, prefix, journal, in, cask.NewWhere(prefix, defaultAppDir, home), cask.Config{Languages: macLanguages()}, tag, idx, c)
 	}
-	u, err := in.PrepareUpgrade(ctx, old, c)
-	if err != nil {
-		_ = apps.Close()
-		return nil, nil, err
+	return in.PrepareUpgrade(ctx, old, recordedWhere(prefix, home, recorded), c)
+}
+
+const defaultAppDir = "/Applications"
+
+func recordedWhere(prefix, home string, recorded caskroom.Config) cask.Where {
+	w := cask.NewWhere(prefix, defaultAppDir, home)
+	for _, key := range cask.DirKeys {
+		if dir, ok := recorded.Dir(string(key)); ok {
+			w.Dirs[key] = dir
+		}
 	}
-	return u, func() { _ = apps.Close() }, nil
+	w.AppDir = w.Dirs[cask.DirApp]
+	return w
 }
 
 func printCaskHints(e *env, idx *api.CaskIndex, upgrade []outdated.Result, o outdated.CaskOptions) {
@@ -447,23 +442,145 @@ func caskDownloads(client *api.Client) string {
 	return filepath.Join(client.CacheDir, "cask-downloads")
 }
 
-func uninstallCask(e *env, root *fsx.Root, prefix, home string, c caskroom.Cask, force bool, trace tracing) error {
-	appDir := caskroom.AppDir(prefix, c.Token)
+func reinstallCasks(e *env, prefix, journal string, dryRun bool, trace tracing, casks []api.Cask) error {
+	e.setTracing(trace)
+	tag, err := platform.Tag(e.host)
+	if err != nil {
+		return err
+	}
+	todo := make([]api.Cask, 0, len(casks))
+	var failed []string
+	for _, c := range casks {
+		c, err := c.ForTag(tag)
+		if err != nil {
+			return err
+		}
+		if _, pinned := caskroom.Pinned(prefix, c.Token); pinned {
+			ui.Errorf(e.err, "%s is pinned. You must unpin it to reinstall.", cmp.Or(c.FullToken, c.Token))
+			failed = append(failed, c.Token)
+			continue
+		}
+		todo = append(todo, c)
+	}
+	if dryRun {
+		var b strings.Builder
+		fmt.Fprintf(&b, "==> Would reinstall %d %s:\n", len(todo), plural(len(todo), "cask", "casks"))
+		for _, c := range todo {
+			fmt.Fprintf(&b, "%s %s\n", c.Token, c.Version)
+		}
+		_, err := fmt.Fprint(e.out, b.String())
+		return err
+	}
+	if len(todo) == 0 {
+		return fmt.Errorf("%d of %d casks could not be reinstalled: %s", len(failed), len(casks), strings.Join(failed, ", "))
+	}
+	ctx := context.Background()
 	client, err := e.apiClient()
 	if err != nil {
 		return err
 	}
-	in := e.caskInstaller(root, prefix, appDir, home, caskDownloads(client), trace)
-	in.Where = in.Where.WithKeyboardLayoutDir(caskroom.KeyboardLayoutDir(prefix, c.Token))
-	e.setTracing(trace)
-	if _, err := os.Stat(appDir); err == nil {
-		apps, err := fsx.Open(appDir, nil)
-		if err != nil {
+	fetcher := &cask.Fetcher{Dir: caskDownloads(client)}
+	var display *progress.Display
+	if e.tty {
+		display = progress.New(e.out, true)
+		display.Width = func() int { return terminalWidth(os.Stdout) }
+		fetcher.Progress = display.Update
+	}
+	names := make([]string, len(todo))
+	for i, c := range todo {
+		names[i] = cmp.Or(c.FullToken, c.Token)
+	}
+	_, _ = fmt.Fprintf(e.out, "==> Fetching downloads for: %s\n", sentence(names))
+	var ready []api.Cask
+	var fetchErrs []error
+	for _, c := range todo {
+		if _, err := fetcher.Fetch(ctx, c); err != nil {
+			fetchErrs = append(fetchErrs, err)
+			failed = append(failed, c.Token)
+			continue
+		}
+		ready = append(ready, c)
+	}
+	closeDisplayThenReport(e, display, fetchErrs)
+	installed, err := caskroom.Installed(prefix)
+	if err != nil {
+		return err
+	}
+	caskIdx, err := e.caskIndex(ctx, prefix)
+	if err != nil {
+		return err
+	}
+	home, _ := os.UserHomeDir()
+	version, _ := buildInfo()
+	err = withRoot(prefix, journal, func(root *fsx.Root) error {
+		if err := install.MakeStandardDirs(root, e.host.OS); err != nil {
 			return err
 		}
-		defer func() { _ = apps.Close() }()
-		in.Apps = apps
+		for _, c := range ready {
+			explicit := recordedExplicit(prefix, c.Token, e.caskOpts.explicit)
+			if err := uninstallKeepingFolders(e, root, prefix, home, installed, c.Token, trace); err != nil {
+				ui.Error(e.err, err)
+				failed = append(failed, c.Token)
+				continue
+			}
+			if err := installReinstalledCask(ctx, e, root, prefix, journal, home, version, tag, explicit, caskIdx, fetcher, trace, c); err != nil {
+				ui.Error(e.err, err)
+				failed = append(failed, c.Token)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%d of %d casks could not be reinstalled: %s", len(failed), len(casks), strings.Join(failed, ", "))
+	}
+	return nil
+}
+
+func recordedExplicit(prefix, token string, flags map[cask.DirKey]string) map[cask.DirKey]string {
+	explicit := map[cask.DirKey]string{}
+	for key, dir := range caskroom.ReadConfig(prefix, token).Explicit {
+		explicit[cask.DirKey(key)] = dir
+	}
+	maps.Copy(explicit, flags)
+	return explicit
+}
+
+func uninstallKeepingFolders(e *env, root *fsx.Root, prefix, home string, installed []caskroom.Cask, token string, trace tracing) error {
+	i := slices.IndexFunc(installed, func(old caskroom.Cask) bool { return old.Token == token })
+	if i < 0 {
+		return nil
+	}
+	return uninstallCask(e, root, prefix, home, installed[i], true, trace)
+}
+
+func installReinstalledCask(ctx context.Context, e *env, root *fsx.Root, prefix, journal, home, version, tag string, explicit map[cask.DirKey]string, caskIdx *api.CaskIndex, fetcher *cask.Fetcher, trace tracing, c api.Cask) error {
+	where, config := caskWhere(prefix, home, explicit)
+	in := e.caskInstaller(root, prefix, where.AppDir, home, fetcher.Dir, trace)
+	in.Where, in.Config = where, config
+	in.Force = e.caskOpts.force
+	in.Fetcher = &cask.Fetcher{Dir: fetcher.Dir}
+	in.Now = time.Now
+	in.Version = version
+	in.RuntimeDeps = e.runtimeDepsFor(ctx, prefix, tag, caskIdx, nil)
+	in.APIPath = filepath.Join(brewCache(), "api", "internal", "packages."+tag+".jws.json")
+	in.SatisfyDependencies = func(ctx context.Context, c api.Cask) error {
+		return e.satisfyDependencies(ctx, prefix, journal, in, where, config, tag, caskIdx, c)
+	}
+	return in.Install(ctx, c)
+}
+
+func uninstallCask(e *env, root *fsx.Root, prefix, home string, c caskroom.Cask, force bool, trace tracing) error {
+	where := recordedWhere(prefix, home, caskroom.ReadConfig(prefix, c.Token))
+	client, err := e.apiClient()
+	if err != nil {
+		return err
+	}
+	in := e.caskInstaller(root, prefix, where.AppDir, home, caskDownloads(client), trace)
+	in.Where = where
+	e.setTracing(trace)
 	return in.Uninstall(context.Background(), c.Token, c.Version, force)
 }
 
@@ -477,7 +594,7 @@ func (e *env) checkDependentCasks(named []string, casks, installed []caskroom.Ca
 	}
 	idx, err := e.caskIndex(context.Background(), "")
 	if err != nil {
-		_, _ = fmt.Fprintf(e.err, "brw: warning: not checking for casks that need these: %v\n", err)
+		ui.Warningf(e.err, "not checking for casks that need these: %v", err)
 		return nil
 	}
 	var required, dependents []string
@@ -506,13 +623,6 @@ func (e *env) checkDependentCasks(named []string, casks, installed []caskroom.Ca
 		return nil
 	}
 	return &uninstall.DependentsError{Kegs: required, Dependents: dependents, Named: named}
-}
-
-func explicit(arg, abs string) string {
-	if arg == "" {
-		return ""
-	}
-	return abs
 }
 
 var languageWord = regexp.MustCompile(`[^ \n"(),]+`)

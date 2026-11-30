@@ -17,6 +17,7 @@ import (
 	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/link"
 	"github.com/jigsmiths/brw/internal/lock"
+	"github.com/jigsmiths/brw/internal/ui"
 	"github.com/jigsmiths/brw/internal/version"
 )
 
@@ -65,7 +66,7 @@ func (c *Cleaner) printf(w io.Writer, format string, args ...any) {
 }
 
 func (c *Cleaner) warn(format string, args ...any) {
-	c.printf(c.Warn, "brw: warning: "+format+"\n", args...)
+	ui.Warningf(c.Warn, format, args...)
 }
 
 func (c *Cleaner) cellar() cellar.Prefix { return cellar.Prefix(c.Prefix) }
@@ -115,7 +116,7 @@ func (c *Cleaner) OldKegs(names []string) error {
 	for _, n := range names {
 		n = strings.TrimPrefix(strings.ToLower(n), "homebrew/core/")
 		if c.Skip != nil && c.Skip(n) {
-			c.printf(c.Warn, "brw: Refusing to clean %s because it is listed in HOMEBREW_NO_CLEANUP_FORMULAE\n", n)
+			ui.Errorf(c.Warn, "Refusing to clean %s because it is listed in HOMEBREW_NO_CLEANUP_FORMULAE", n)
 			continue
 		}
 		if _, ok := racks[n]; ok {

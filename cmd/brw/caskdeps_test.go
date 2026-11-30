@@ -289,7 +289,7 @@ func TestInstallCasksOneBadCaskDoesNotStopTheOthers(t *testing.T) {
 	s.dependsOn("b", nil, []string{"a"})
 	e, prefix := s.env()
 	_, err := runCmd(t, e, "install", "-prefix", prefix, "--appdir", t.TempDir(), "a", "good")
-	if w := e.err.(*bytes.Buffer).String(); err == nil || !strings.Contains(w, "brw: a: Cask 'a' includes cyclic dependencies on other Casks: b\n") {
+	if w := e.err.(*bytes.Buffer).String(); err == nil || !strings.Contains(w, "Error: a: Cask 'a' includes cyclic dependencies on other Casks: b\n") {
 		t.Errorf("err = %v\nstderr = %s", err, w)
 	}
 	if !exists(t, prefix, "Caskroom/good/1.0") || exists(t, prefix, "Caskroom/a") {

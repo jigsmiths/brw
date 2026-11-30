@@ -81,7 +81,7 @@ func TestUpgradeOfANamedFormulaFromAnotherTap(t *testing.T) {
 
 func TestUpgradeAndOutdatedWarnAboutFormulaeFromOtherTaps(t *testing.T) {
 	e, prefix := otherTapStore(t)
-	const want = "brw: warning: not checking formulae from other taps: fort, vault\n"
+	const want = "Warning: not checking formulae from other taps: fort, vault\n"
 	for _, cmd := range []string{"upgrade", "outdated"} {
 		e.err.(*bytes.Buffer).Reset()
 		if _, err := runCmd(t, e, cmd, "-prefix", prefix); err != nil {
@@ -454,7 +454,7 @@ func TestUpgradeOnlyTheNamedCask(t *testing.T) {
 	if err != nil || out != "" {
 		t.Errorf("a current cask: out = %q, err = %v", out, err)
 	}
-	if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, "brw: warning: Not upgrading app, the latest version is already installed\n") {
+	if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, "Warning: Not upgrading app, the latest version is already installed\n") {
 		t.Errorf("stderr = %q", w)
 	}
 	makeCaskOutdated(t, prefix, "app")
@@ -607,6 +607,33 @@ func TestUpgradeNamesTheCasksThatFailed(t *testing.T) {
 	}
 	if w := e.err.(*bytes.Buffer).String(); strings.Count(w, "already a Binary") != 2 || !strings.Contains(w, "could not restore app 0.9: ") {
 		t.Errorf("the rollback failure should be labelled, not repeated as is:\n%s", w)
+	}
+}
+
+func TestUpgradeReportsAFailedFetchAfterTheProgressLines(t *testing.T) {
+	t.Setenv("HOMEBREW_NO_AUTOREMOVE", "1")
+	t.Setenv("HOMEBREW_NO_ENV_HINTS", "1")
+	s := newStore(t)
+	s.appCask("app")
+	s.appCask("zed")
+	s.casks[1]["artifacts"] = []any{map[string]any{"app": []any{"App.app", map[string]any{"target": "Zed.app"}}}}
+	e, prefix := s.env()
+	if out, err := runCmd(t, e, "install", "-prefix", prefix, "--appdir", t.TempDir(), "app", "zed"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	makeCaskOutdated(t, prefix, "app")
+	makeCaskOutdated(t, prefix, "zed")
+	s.casks[0]["url"] = "http://127.0.0.1:1/App-1.0.tar.gz"
+	e, _ = s.env()
+	var terminal bytes.Buffer
+	e.out, e.err, e.tty = &terminal, &terminal, true
+	if err := run(e, "upgrade", []string{"-prefix", prefix}); err == nil {
+		t.Fatal("upgrade succeeded without app's download")
+	}
+	out := terminal.String()
+	failure := strings.Index(out, "Error: download failed on cask 'app'")
+	if failure < 0 || failure < strings.LastIndex(out, "\x1b[") {
+		t.Errorf("the failure should follow the progress lines, not sit between their redraws:\n%q", out)
 	}
 }
 

@@ -21,6 +21,7 @@ import (
 	"github.com/jigsmiths/brw/internal/services"
 	"github.com/jigsmiths/brw/internal/sudo"
 	"github.com/jigsmiths/brw/internal/tap"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 const usage = `Example usage:
@@ -71,6 +72,7 @@ type env struct {
 	pull          func(ctx context.Context, t tap.Tap) (changed bool, err error)
 	githubAPI     string
 	confirm       func(action string) bool
+	caskOpts      caskOptions
 
 	launchctl  services.Launchctl
 	uid        int
@@ -101,7 +103,7 @@ func (e *env) kegs(prefix string) ([]cellar.Keg, error) {
 	kegs, err := cellar.Prefix(prefix).Kegs()
 	for _, k := range kegs {
 		if k.ReceiptErr != nil {
-			_, _ = fmt.Fprintf(e.err, "brw: warning: %s %s: %v\n", k.Name, k.Version, k.ReceiptErr)
+			ui.Warningf(e.err, "%s %s: %v", k.Name, k.Version, k.ReceiptErr)
 		}
 	}
 	return kegs, err
@@ -120,10 +122,15 @@ func main() {
 	}
 	host := platform.Current(macVersion())
 	e := newEnv(host)
-	if err := run(e, os.Args[1], os.Args[2:]); err != nil {
-		fmt.Fprintln(os.Stderr, "brw:", err)
-		os.Exit(1)
+	os.Exit(exitStatus(os.Stderr, run(e, os.Args[1], os.Args[2:])))
+}
+
+func exitStatus(w io.Writer, err error) int {
+	if err == nil {
+		return 0
 	}
+	ui.Error(w, err)
+	return 1
 }
 
 func newEnv(host platform.Host) *env {

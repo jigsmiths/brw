@@ -87,7 +87,7 @@ func (f *fakeExec) exec(ctx context.Context, name string, args ...string) ([]byt
 			return nil, nil
 		}
 		return exec.CommandContext(ctx, name, args...).Output()
-	case "/bin/cp", "/bin/mkdir":
+	case "/bin/cp", "/bin/mkdir", "/bin/ln":
 		return exec.CommandContext(ctx, name, args...).Output()
 	case "/bin/ps":
 		if args[1] == "ppid=" {
@@ -554,7 +554,7 @@ func TestInstallIntoALockedAppFolderNeedsSudoAvailable(t *testing.T) {
 func TestUninstallRefusesWhatBrwCannotUndo(t *testing.T) {
 	for _, artifacts := range []string{
 		`[{"uninstall":[{"bogus":"x"}]},{"app":["App.app"]}]`,
-		`[{"app":["App.app"]},{"suite":["App.app/man"]}]`,
+		`[{"app":["App.app"]},{"app_image":["App.app/man"]}]`,
 	} {
 		ti, f := installed(t, `[{"app":["App.app"]}]`)
 		receipt := filepath.Join(ti.prefix, "Caskroom/app/.metadata/INSTALL_RECEIPT.json")
@@ -639,6 +639,25 @@ func lock(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+}
+
+func TestUninstallUnlinksABinaryOutsideThePrefix(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "tool")
+	ti, f := installed(t, `[{"binary":["tool",{"target":"`+target+`"}]}]`)
+	lock(t, dir)
+	if err := ti.in.Uninstall(context.Background(), "app", "1.0", false); err != nil {
+		t.Fatal(err)
+	}
+	if exists(target) {
+		t.Errorf("%s should be gone", target)
+	}
+	if want := "==> Unlinking Binary '" + target + "'\n"; !strings.Contains(ti.out.String(), want) {
+		t.Errorf("output = %q, want it to contain %q", ti.out.String(), want)
+	}
+	if got, want := f.ran("/usr/bin/sudo"), []string{"/usr/bin/sudo -E -- /bin/rm -f -- " + target}; !slices.Equal(got, want) {
+		t.Errorf("sudo calls = %q, want %q", got, want)
+	}
 }
 
 func TestUninstallFromALockedAppFolder(t *testing.T) {
