@@ -7,10 +7,8 @@ import (
 	"strings"
 )
 
-// ErrHelp is returned as soon as -h or --help is seen.
 var ErrHelp = errors.New("flag: help requested")
 
-// Universal holds the switches every brew command accepts.
 type Universal struct {
 	Quiet, Verbose, Debug bool
 }
@@ -30,14 +28,12 @@ type option struct {
 	set    func(value string)
 }
 
-// Set is the options of one command.
 type Set struct {
 	Universal Universal
 	options   []*option
 	seen      []string
 }
 
-// New returns a Set with the universal options registered.
 func New() *Set {
 	s := &Set{}
 	for _, n := range []string{"quiet", "q"} {
@@ -56,7 +52,6 @@ func New() *Set {
 	return s
 }
 
-// BoolVar registers a switch; names that share a pointer are aliases of one option.
 func (s *Set) BoolVar(p *bool, name string, value bool, usage string) {
 	*p = value
 	s.add(&option{name: name, usage: usage, kind: kindSwitch, target: p, set: func(string) { *p = true }})
@@ -68,7 +63,6 @@ func (s *Set) Bool(name string, value bool, usage string) *bool {
 	return p
 }
 
-// StringVar registers an option that takes a value.
 func (s *Set) StringVar(p *string, name, value, usage string) {
 	*p = value
 	s.add(&option{name: name, usage: usage, kind: kindValue, target: p, set: func(v string) { *p = v }})
@@ -84,7 +78,6 @@ func (s *Set) add(o *option) {
 	s.options = append(s.options, o)
 }
 
-// Visit calls fn with the registered name of each option that was passed, in order.
 func (s *Set) Visit(fn func(name string)) {
 	for _, n := range s.seen {
 		fn(n)
@@ -170,7 +163,6 @@ func (s *Set) Parse(args []string) ([]string, error) {
 	return pos, nil
 }
 
-// take applies o, reading its value from the "=" part or the next argument, and returns the index of the last argument used.
 func (s *Set) take(o *option, token, value string, hasValue bool, args []string, i int) (int, error) {
 	switch {
 	case o.kind == kindSwitch && hasValue:

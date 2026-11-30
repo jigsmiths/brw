@@ -17,7 +17,6 @@ func newFlagSet(e *env, name string) *flagSet {
 	return &flagSet{Set: opts.New(), e: e, name: name}
 }
 
-// parse returns the positional arguments and applies the universal options to the env.
 func parse(fs *flagSet, args []string) ([]string, error) {
 	pos, err := fs.Parse(args)
 	if err != nil {
