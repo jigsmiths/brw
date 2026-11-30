@@ -93,7 +93,7 @@ func (s *Set) exact(name string) *option {
 	return nil
 }
 
-// long finds a double-dash option by exact name or by a prefix that only one option has, as Ruby's OptionParser does.
+// Unique-prefix matching mirrors Ruby's OptionParser, which brew uses.
 func (s *Set) long(name string) (*option, error) {
 	if o := s.exact(name); o != nil {
 		return o, nil
@@ -177,7 +177,6 @@ func (s *Set) take(o *option, token, value string, hasValue bool, args []string,
 	return i, s.apply(o, value)
 }
 
-// cluster handles -qv: single-letter options in one argument, the last of which may take the rest as its value.
 func (s *Set) cluster(token string, args []string, i int) (int, error) {
 	letters := token[1:]
 	for j := 0; j < len(letters); j++ {
