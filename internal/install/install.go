@@ -20,10 +20,12 @@ import (
 	"github.com/jigsmiths/brw/internal/api"
 	"github.com/jigsmiths/brw/internal/bottle"
 	"github.com/jigsmiths/brw/internal/cellar"
+	"github.com/jigsmiths/brw/internal/debrew"
 	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/link"
 	"github.com/jigsmiths/brw/internal/lock"
 	"github.com/jigsmiths/brw/internal/poststep"
+	"github.com/jigsmiths/brw/internal/rb"
 	"github.com/jigsmiths/brw/internal/relocate"
 	"github.com/jigsmiths/brw/internal/sbom"
 	"github.com/jigsmiths/brw/internal/ui"
@@ -35,12 +37,15 @@ type Installer struct {
 	Fetcher *bottle.Fetcher
 	Linker  *link.Linker
 	// Sign nil means relocate.Codesign on macOS and nothing elsewhere.
-	Sign    func(root *fsx.Root, keg string, files []string) error
-	Now     func() time.Time
-	APIPath string
-	Log     io.Writer
-	OS      string // runtime.GOOS if empty
-	User    string
+	Sign                    func(root *fsx.Root, keg string, files []string) error
+	Now                     func() time.Time
+	APIPath                 string
+	Log                     io.Writer
+	Stdin                   io.Reader
+	Verbose, Debug, KeepTmp bool
+	Debrew                  *debrew.Console
+	OS                      string // runtime.GOOS if empty
+	User                    string
 	// SBOMCreator is such as "Tool: https://github.com/jigsmiths/brw@abc1234".
 	SBOMCreator string
 
@@ -314,7 +319,11 @@ func (in *Installer) finish(it Item, keg string, aliases []string, old *oldKegs)
 		result.PostInstallErr = err
 		return result
 	}
-	pctx := in.postInstallContext(f, keg)
+	pctx, err := in.postInstallContext(f, keg)
+	if err != nil {
+		result.PostInstallErr = err
+		return result
+	}
 	if len(f.PostInstallSteps) > 0 {
 		result.PostInstallErr = poststep.Run(context.Background(), pctx, f.PostInstallSteps)
 	}
@@ -324,7 +333,23 @@ func (in *Installer) finish(it Item, keg string, aliases []string, old *oldKegs)
 	return result
 }
 
-func (in *Installer) postInstallContext(f *api.Formula, keg string) poststep.Context {
+func (in *Installer) postInstallNetwork(f *api.Formula) (bool, error) {
+	formulaAllows := true
+	if f.FromTap() && in.LoadSource != nil {
+		src, err := in.LoadSource(f)
+		if err != nil {
+			return false, err
+		}
+		formulaAllows = src.Formula.NetworkAccessAllowed(rb.NetworkPostInstall)
+	}
+	return poststep.PostInstallNetworkAllowed(formulaAllows), nil
+}
+
+func (in *Installer) postInstallContext(f *api.Formula, keg string) (poststep.Context, error) {
+	network, err := in.postInstallNetwork(f)
+	if err != nil {
+		return poststep.Context{}, err
+	}
 	goos := cmp.Or(in.OS, runtime.GOOS)
 	home, _ := os.UserHomeDir()
 	repository := filepath.Join(in.Prefix, "Homebrew")
@@ -333,12 +358,13 @@ func (in *Installer) postInstallContext(f *api.Formula, keg string) poststep.Con
 	}
 	cache := filepath.Dir(in.Fetcher.Dir)
 	policy := poststep.NewSandboxPolicy(in.Prefix, cache, filepath.Join(home, "Library/Logs/Homebrew"), repository,
-		[]string{poststep.UpgradeSafeExecutable(in.Prefix, cache), poststep.ChildCommand}, nil, false, func(m string) { in.warnf("%s", m) })
+		[]string{poststep.UpgradeSafeExecutable(in.Prefix, cache), poststep.ChildCommand}, in.Stdin, in.Verbose, func(m string) { in.warnf("%s", m) })
+	policy.NetworkAccess, policy.Debug = network, in.Debug
 	return poststep.Context{
 		Root: in.Root, Prefix: in.Prefix, Name: f.Name, Version: f.Versions.Stable, Keg: keg,
 		OS: goos, User: in.User, Log: in.Log, Err: poststep.OrDiscard(in.Log),
 		Host: poststep.CurrentHost(goos, home, in.MacVersion), Sandbox: in.Sandbox, SandboxPolicy: policy,
-	}
+	}, nil
 }
 
 type oldKegs struct {

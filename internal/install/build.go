@@ -20,6 +20,7 @@ import (
 
 	"github.com/jigsmiths/brw/internal/api"
 	"github.com/jigsmiths/brw/internal/cellar"
+	"github.com/jigsmiths/brw/internal/debrew"
 	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/platform"
 	"github.com/jigsmiths/brw/internal/poststep"
@@ -27,6 +28,8 @@ import (
 	"github.com/jigsmiths/brw/internal/relocate"
 	"github.com/jigsmiths/brw/internal/sbom"
 )
+
+const retainedMessage = "Temporary files retained at:"
 
 type Source struct {
 	Formula *rb.Formula
@@ -256,7 +259,15 @@ func (in *Installer) build(ctx context.Context, it Item, fetched buildSource) (r
 	if err != nil {
 		return Result{}, err
 	}
-	defer func() { err = errors.Join(err, removeBuildDir(top)) }()
+	created := top
+	defer func() {
+		_, exited := errors.AsType[debrew.ExitError](err)
+		if in.KeepTmp || err != nil && in.Debug && !exited {
+			in.logf("==> %s\n%s", retainedMessage, created)
+			return
+		}
+		err = errors.Join(err, removeBuildDir(created))
+	}()
 	if top, err = filepath.EvalSymlinks(top); err != nil {
 		return Result{}, err
 	}
@@ -334,7 +345,8 @@ func (in *Installer) build(ctx context.Context, it Item, fetched buildSource) (r
 	host := &kegHost{root: in.Root, build: broot, run: in.Run}
 	env := &rb.InstallEnv{Host: host, Prefix: in.Prefix, Buildpath: bp, Env: envVars, Tap: f.Tap,
 		Resources: resources, Scratch: scratch, TarCommit: commit,
-		Unpack: func(archive, dir string) error { return in.unpack(broot, archive, files[archive], dir) }}
+		Unpack:   func(archive, dir string) error { return in.unpack(broot, archive, files[archive], dir) },
+		Location: src.Path, OnRaise: in.debrewRaise()}
 	if err := src.Formula.Install(env); err != nil {
 		return Result{}, err
 	}

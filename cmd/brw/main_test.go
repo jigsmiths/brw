@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,12 +44,19 @@ func shortTempDir(t *testing.T) string {
 }
 
 func TestExitStatus(t *testing.T) {
-	var w bytes.Buffer
-	if got := exitStatus(&w, nil); got != 0 || w.Len() != 0 {
-		t.Errorf("nil error: status %d, output %q", got, w.String())
-	}
-	if got := exitStatus(&w, errors.New("boom")); got != 1 || w.String() != "Error: boom\n" {
-		t.Errorf("status %d, output %q", got, w.String())
+	for name, tt := range map[string]struct {
+		err        error
+		wantCode   int
+		wantStderr string
+	}{
+		"no error":        {nil, 0, ""},
+		"an interrupt":    {fmt.Errorf("cask: postflight: %w", poststep.ErrInterrupted), 130, "\n"},
+		"any other error": {errors.New("boom"), 1, "Error: boom\n"},
+	} {
+		var stderr bytes.Buffer
+		if code := exitStatus(&stderr, tt.err); code != tt.wantCode || stderr.String() != tt.wantStderr {
+			t.Errorf("%s: code %d, stderr %q; want %d, %q", name, code, stderr.String(), tt.wantCode, tt.wantStderr)
+		}
 	}
 }
 
