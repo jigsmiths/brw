@@ -264,5 +264,6 @@ func (t Tap) Formula(name, tag string, migrations map[string][]string) (f api.Fo
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return f, nil, err
 	}
+	f.URLs.Stable.Strategy = loaded.StableStrategy()
 	return f, raw, nil
 }

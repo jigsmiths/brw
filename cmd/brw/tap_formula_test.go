@@ -193,3 +193,22 @@ func TestOutdatedWarnsAboutAFormulaBrwCannotRead(t *testing.T) {
 		t.Errorf("stderr = %q", w)
 	}
 }
+
+func TestOutdatedChecksAFormulaFromAPrivateRelease(t *testing.T) {
+	e, prefix, origin := tapFormulaStore(t)
+	writeFile(t, filepath.Join(origin, "lib", "custom_download_strategy.rb"), "require \"download_strategy\"\n")
+	writeTapFormula(t, origin, "priv", "require_relative \"../lib/custom_download_strategy.rb\"\nclass Priv < Formula\n"+
+		"  url \"https://github.com/o/priv/releases/download/v1.0/priv.tar.gz\", using: GitHubPrivateRepositoryReleaseDownloadStrategy\n"+
+		"  sha256 \""+zeros+"\"\nend\n")
+	if _, err := tap.Pull(t.Context(), tap.Tap{Name: "u/t", Dir: tap.Dir(prefix, "u/t")}); err != nil {
+		t.Fatal(err)
+	}
+	trustTap(t, e, prefix, "u/t")
+	tapKeg(t, prefix, "priv", "0.9", "u/t")
+	if out, err := runCmd(t, e, "outdated", "-prefix", prefix, "--formula"); err != nil || out != "u/t/priv\n" {
+		t.Errorf("outdated = %q, %v", out, err)
+	}
+	if w := e.err.(*bytes.Buffer).String(); w != "" {
+		t.Errorf("stderr = %q", w)
+	}
+}

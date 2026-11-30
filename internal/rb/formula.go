@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/user"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -63,6 +64,14 @@ func LoadFormula(src []byte, name, tag string) (*Formula, error) {
 func (f *Formula) SkipClean() []string { return f.b.skipClean }
 
 func (f *Formula) PreserveRpath() bool { return f.b.preserveRpath }
+
+func (f *Formula) StableStrategy() string {
+	if f.b.stable == nil {
+		return ""
+	}
+	s, _ := f.b.stable.using.(strategyClass)
+	return string(s)
+}
 
 type HeadSource struct {
 	URL, Using                      string
@@ -190,6 +199,8 @@ var knownRequires = map[string]bool{
 	"language/java": true, "language/go": true,
 }
 
+var tapLibPath = regexp.MustCompile(`^(\.\./)+lib/[\w.-]+$`)
+
 func evalFormula(prog []node, name string, plat *platform) (b *formulaB, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -213,11 +224,18 @@ func evalFormula(prog []node, name string, plat *platform) (b *formulaB, err err
 	for _, n := range prog {
 		switch x := n.(type) {
 		case *callN:
-			if x.recv != nil || x.name != "require" || len(x.args) != 1 {
+			if x.recv != nil || len(x.args) != 1 {
 				fail("top-level %s", x.name)
 			}
-			if r := str(in.eval(x.args[0], top)); !knownRequires[r] {
-				fail("require %q", r)
+			r := str(in.eval(x.args[0], top))
+			switch {
+			case x.name == "require" && knownRequires[r]:
+			case x.name == "require_relative" && tapLibPath.MatchString(r):
+				in.allowTapStrategies = true
+			case x.name == "require" || x.name == "require_relative":
+				fail("%s %q", x.name, r)
+			default:
+				fail("top-level %s", x.name)
 			}
 		case *classN:
 			if x.super != "Formula" {

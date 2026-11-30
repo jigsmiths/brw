@@ -200,3 +200,16 @@ func TestFormulaSaysWhyItCannot(t *testing.T) {
 		t.Errorf("missing: %v, want ErrNotExist", err)
 	}
 }
+
+func TestFormulaCarriesItsDownloadStrategy(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "Formula", "priv.rb"), "require_relative \"../lib/custom_download_strategy\"\nclass Priv < Formula\n"+
+		"  url \"https://github.com/o/priv/archive/v1.tar.gz\", using: GitHubPrivateRepositoryDownloadStrategy\nend\n")
+	f, _, err := Tap{Name: "u/t", Dir: dir}.Formula("priv", "arm64_golden_gate", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.URLs.Stable.Strategy != "GitHubPrivateRepositoryDownloadStrategy" {
+		t.Errorf("strategy = %q", f.URLs.Stable.Strategy)
+	}
+}
