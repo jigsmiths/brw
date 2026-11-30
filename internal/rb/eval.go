@@ -224,9 +224,19 @@ type dsl interface {
 }
 
 type interp struct {
-	plat  *platform
-	ctx   []dsl
-	build *builder
+	plat               *platform
+	ctx                []dsl
+	build              *builder
+	allowTapStrategies bool
+}
+
+type strategyClass string
+
+func (strategyClass) rubyValue() {}
+
+var tapStrategies = map[string]bool{
+	"GitHubPrivateRepositoryDownloadStrategy":        true,
+	"GitHubPrivateRepositoryReleaseDownloadStrategy": true,
 }
 
 func (in *interp) run(body []node, s *scope) value {
@@ -512,6 +522,9 @@ func (in *interp) constant(name string) value {
 			return rstr(t)
 		}
 		return rstr("/private/tmp")
+	}
+	if in.allowTapStrategies && tapStrategies[name] {
+		return strategyClass(name)
 	}
 	fail("constant %s", name)
 	return nil

@@ -59,6 +59,7 @@ type Formula struct {
 		Stable struct {
 			URL      string `json:"url"`
 			Checksum string `json:"checksum"`
+			Strategy string `json:"-"`
 		} `json:"stable"`
 		Head struct {
 			URL    string `json:"url"`

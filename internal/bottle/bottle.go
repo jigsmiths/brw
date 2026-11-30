@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -272,7 +273,11 @@ const (
 )
 
 func (f *Fetcher) download(ctx context.Context, name string, file api.BottleFile, path string, check verification) error {
-	resp, err := f.get(ctx, file.URL, "")
+	return f.downloadWith(ctx, name, file, path, check, nil)
+}
+
+func (f *Fetcher) downloadWith(ctx context.Context, name string, file api.BottleFile, path string, check verification, hdr http.Header) error {
+	resp, err := f.getWith(ctx, file.URL, hdr)
 	if err != nil {
 		return err
 	}
@@ -305,6 +310,14 @@ func (f *Fetcher) download(ctx context.Context, name string, file api.BottleFile
 }
 
 func (f *Fetcher) get(ctx context.Context, url, accept string) (*http.Response, error) {
+	hdr := http.Header{}
+	if accept != "" {
+		hdr.Set("Accept", accept)
+	}
+	return f.getWith(ctx, url, hdr)
+}
+
+func (f *Fetcher) getWith(ctx context.Context, url string, hdr http.Header) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -312,9 +325,7 @@ func (f *Fetcher) get(ctx context.Context, url, accept string) (*http.Response, 
 	if strings.Contains(url, "/blobs/") || strings.Contains(url, "/manifests/") {
 		req.Header.Set("Authorization", auth)
 	}
-	if accept != "" {
-		req.Header.Set("Accept", accept)
-	}
+	maps.Copy(req.Header, hdr)
 	c := f.client()
 	if req.URL.Scheme == "file" {
 		c = &http.Client{Transport: http.NewFileTransport(http.Dir("/"))}
