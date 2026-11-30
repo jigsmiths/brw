@@ -83,8 +83,11 @@ func brewError(format string, args ...any) error {
 }
 
 func (in *Installer) warnf(format string, args ...any) {
-	// The trailing newline keeps the blank line that follows messages ending in one.
-	ui.Warningf(in.Warn, format+"\n", args...)
+	text := fmt.Sprintf(format, args...)
+	if strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	ui.Warningf(in.Warn, "%s", text)
 }
 
 func (in *Installer) Install(ctx context.Context, c api.Cask) error {

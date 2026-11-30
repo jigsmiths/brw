@@ -29,7 +29,6 @@ func label(w io.Writer, name, color, msg string) {
 	if w == nil {
 		return
 	}
-	// A message that carries its own label is passed through, as brew's callers never double it.
 	if !strings.HasPrefix(msg, name) {
 		if sudo.ColorEnabled(w) {
 			name = color + name + ansiReset
