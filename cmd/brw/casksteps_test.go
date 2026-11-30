@@ -46,7 +46,7 @@ func TestCaskInstallerSetsWhatStepsRead(t *testing.T) {
 		for name, unset := range map[string]bool{
 			"Root": in.Root == nil, "Where.Prefix": in.Where.Prefix == "", "Where.Home": in.Where.Home == "",
 			"Where.AppDir": in.Where.AppDir == "", "Host.OS": in.Host.OS == "", "Sandbox": in.Sandbox == 0,
-			"CacheDir": in.CacheDir == "", "Warn": in.Warn == nil,
+			"CacheDir": in.CacheDir == "", "Self": in.Self == "", "Warn": in.Warn == nil,
 		} {
 			if unset {
 				t.Errorf("%s is unset", name)
