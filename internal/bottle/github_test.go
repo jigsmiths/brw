@@ -14,8 +14,6 @@ import (
 
 const privateBody = "private bytes"
 
-// fakeGitHub plays api.github.com and github.com for a private repo o/r
-// that only the token "secret" can read.
 func fakeGitHub(t *testing.T) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

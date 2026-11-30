@@ -65,7 +65,6 @@ func (f *Formula) SkipClean() []string { return f.b.skipClean }
 
 func (f *Formula) PreserveRpath() bool { return f.b.preserveRpath }
 
-// StableStrategy names the tap download strategy class the stable url uses, if any.
 func (f *Formula) StableStrategy() string {
 	if f.b.stable == nil {
 		return ""
@@ -200,7 +199,6 @@ var knownRequires = map[string]bool{
 	"language/java": true, "language/go": true,
 }
 
-// tapLibPath is a require_relative from a formula file into its tap's lib directory.
 var tapLibPath = regexp.MustCompile(`^(\.\./)+lib/[\w.-]+$`)
 
 func evalFormula(prog []node, name string, plat *platform) (b *formulaB, err error) {
@@ -233,7 +231,7 @@ func evalFormula(prog []node, name string, plat *platform) (b *formulaB, err err
 			switch {
 			case x.name == "require" && knownRequires[r]:
 			case x.name == "require_relative" && tapLibPath.MatchString(r):
-				in.tapLib = true
+				in.allowTapStrategies = true
 			case x.name == "require" || x.name == "require_relative":
 				fail("%s %q", x.name, r)
 			default:

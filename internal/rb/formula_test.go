@@ -159,7 +159,6 @@ func TestLoadFormulaRefusesRubyItCannotTranslate(t *testing.T) {
 	}
 }
 
-// The shape GoReleaser writes for a private repo, as hadriansecurity/tap/hactl has it.
 const privateReleaseFormula = `# typed: false
 # frozen_string_literal: true
 

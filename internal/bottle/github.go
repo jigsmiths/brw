@@ -14,8 +14,7 @@ import (
 	"github.com/jigsmiths/brw/internal/api"
 )
 
-// The download strategies of the custom_download_strategy.rb that GoReleaser
-// taps carry in lib/. brw knows them by class name and does not run the file.
+// Unlike brew, brw does not run the custom_download_strategy.rb GoReleaser taps carry in lib/.
 const (
 	GitHubPrivateRepo    = "GitHubPrivateRepositoryDownloadStrategy"
 	GitHubPrivateRelease = "GitHubPrivateRepositoryReleaseDownloadStrategy"
@@ -29,11 +28,8 @@ var (
 	githubReleaseURL = regexp.MustCompile(`^https://github\.com/([^/]+)/([^/]+)/releases/download/([^/]+)/(\S+)`)
 )
 
-// downloadFailed words an error as brew's CurlDownloadStrategyError does.
 func downloadFailed(msg string) error { return errors.New("Download failed: " + msg) } //nolint:staticcheck // brew's wording
 
-// FetchPrivateSource fetches a formula's source from a private GitHub repo
-// with HOMEBREW_GITHUB_API_TOKEN, as the tap strategy class named strategy does.
 func (f *Fetcher) FetchPrivateSource(ctx context.Context, strategy, name, version, url, sha256 string) (string, error) {
 	if sha256 == "" {
 		return "", fmt.Errorf("%s has no checksum to verify", url)

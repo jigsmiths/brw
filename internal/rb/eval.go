@@ -224,15 +224,12 @@ type dsl interface {
 }
 
 type interp struct {
-	plat  *platform
-	ctx   []dsl
-	build *builder
-	// tapLib is set once the formula has loaded Ruby from its tap's lib directory.
-	tapLib bool
+	plat               *platform
+	ctx                []dsl
+	build              *builder
+	allowTapStrategies bool
 }
 
-// strategyClass is a download strategy class from a tap's lib, which brw
-// knows by name and does not run.
 type strategyClass string
 
 func (strategyClass) rubyValue() {}
@@ -526,7 +523,7 @@ func (in *interp) constant(name string) value {
 		}
 		return rstr("/private/tmp")
 	}
-	if in.tapLib && tapStrategies[name] {
+	if in.allowTapStrategies && tapStrategies[name] {
 		return strategyClass(name)
 	}
 	fail("constant %s", name)
