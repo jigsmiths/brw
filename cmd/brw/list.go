@@ -15,6 +15,8 @@ func list(e *env, args []string) error {
 	prefix := prefixFlag(e, fs)
 	versions := fs.Bool("versions", false, "show installed versions")
 	pinned := fs.Bool("pinned", false, "list only pinned formulae")
+	multiple := fs.Bool("multiple", false, "only formulae with several versions installed")
+	fullName := fs.Bool("full-name", false, "print formulae with fully-qualified names")
 	kinds := kindFlags(fs)
 	rest, err := parse(fs, args)
 	if err != nil {
@@ -24,31 +26,34 @@ func list(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
-	if *pinned {
-		if len(rest) > 0 {
-			return errors.New("--pinned with formula names is not supported yet")
-		}
-		if caskOnly {
-			return errors.New("--pinned with --cask is not supported yet")
-		}
-		out, err := pinnedList(*prefix, *versions)
-		if err == nil {
-			_, err = io.WriteString(e.out, out)
-		}
+	if err := listConflicts(*multiple, *pinned, *fullName, *versions, caskOnly); err != nil {
 		return err
+	}
+	l := lister{e: e, prefix: *prefix, formulaOnly: formulaOnly, caskOnly: caskOnly}
+	switch {
+	case *fullName:
+		return l.fullNames(rest)
+	case *pinned:
+		return l.pinned(rest, *versions)
+	case *multiple || *versions:
+		if len(rest) > 0 {
+			return l.versionsOf(rest, *multiple)
+		}
+	case len(rest) > 0:
+		return l.files(rest)
 	}
 
 	// brew headings each kind on a terminal unless one kind was asked for.
 	headings := e.tty && !formulaOnly && !caskOnly
 	var out string
 	if !caskOnly {
-		s, err := e.listFormulae(*prefix, *versions, headings)
+		s, err := e.listFormulae(*prefix, *versions || *multiple, *multiple, headings)
 		if err != nil {
 			return err
 		}
 		out += s
 	}
-	if !formulaOnly {
+	if !formulaOnly && !*multiple {
 		s, err := e.listCasks(*prefix, *versions, headings)
 		if err != nil {
 			return err
@@ -59,11 +64,32 @@ func list(e *env, args []string) error {
 	return err
 }
 
-func (e *env) listFormulae(prefix string, versions, heading bool) (string, error) {
+func listConflicts(multiple, pinned, fullName, versions, caskOnly bool) error {
+	for _, c := range []struct {
+		a, b         bool
+		aName, bName string
+	}{
+		{multiple, caskOnly, "--multiple", "--cask"},
+		{multiple, pinned, "--multiple", "--pinned"},
+		{fullName, versions, "--full-name", "--versions"},
+		{fullName, multiple, "--full-name", "--multiple"},
+		{fullName, pinned, "--full-name", "--pinned"},
+	} {
+		if c.a && c.b {
+			return errors.New(c.aName + " and " + c.bName + " are mutually exclusive")
+		}
+	}
+	return nil
+}
+
+func (e *env) listFormulae(prefix string, versions, multipleOnly, heading bool) (string, error) {
 	if versions {
 		kegs, err := e.kegs(prefix)
 		if err != nil {
 			return "", err
+		}
+		if multipleOnly {
+			kegs = withSeveralVersions(kegs)
 		}
 		return formatVersions(kegs), nil
 	}
@@ -117,4 +143,19 @@ func formatVersions(kegs []cellar.Keg) string {
 		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+func withSeveralVersions(kegs []cellar.Keg) []cellar.Keg {
+	var out []cellar.Keg
+	for start := 0; start < len(kegs); {
+		end := start
+		for end < len(kegs) && kegs[end].Name == kegs[start].Name {
+			end++
+		}
+		if end-start > 1 {
+			out = append(out, kegs[start:end]...)
+		}
+		start = end
+	}
+	return out
 }

@@ -128,8 +128,8 @@ func TestListWithCasks(t *testing.T) {
 	if _, err := runCmd(t, &env{host: linux}, "list", "-prefix", prefix, "--formula", "--cask"); err == nil {
 		t.Error("--formula with --cask should fail")
 	}
-	if _, err := runCmd(t, &env{host: linux}, "list", "-prefix", prefix, "--pinned", "--cask"); err == nil {
-		t.Error("--pinned with --cask should fail")
+	if got, err := runCmd(t, &env{host: linux}, "list", "-prefix", prefix, "--pinned", "--cask"); err != nil || got != "" {
+		t.Errorf("list --pinned --cask = %q, %v", got, err)
 	}
 }
 

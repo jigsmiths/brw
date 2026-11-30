@@ -36,9 +36,9 @@ func TestBrewStyleOptionSyntax(t *testing.T) {
 
 func TestOptionTerminatorEndsFlags(t *testing.T) {
 	prefix := prefixWith(t, map[string]string{"jq@1.8.2": "jq"})
-	out, err := runCmd(t, &env{host: mac}, "list", "--prefix", prefix, "--", "jq", "--versions")
-	if out != "jq\n" || err != nil {
-		t.Errorf("list -- jq --versions = %q, %v, want %q", out, err, "jq\n")
+	_, err := runCmd(t, &env{host: mac, client: apiServer(t)}, "list", "--prefix", prefix, "--", "--versions")
+	if err == nil || !strings.Contains(err.Error(), `"--versions"`) {
+		t.Errorf("list -- --versions: %v, want it read as a name", err)
 	}
 }
 
