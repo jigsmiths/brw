@@ -11,7 +11,6 @@ import (
 	"github.com/jigsmiths/brw/internal/platform"
 )
 
-// cltPath is where the Command Line Tools install; a variable so tests can point it elsewhere.
 var cltPath = "/Library/Developer/CommandLineTools"
 
 const (

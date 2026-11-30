@@ -103,7 +103,6 @@ func TestShellenvHonoursHomebrewPrefix(t *testing.T) {
 	}
 }
 
-// clearConfigEnv makes the variables config reads unset, so the host's shell cannot change a result.
 func clearConfigEnv(t *testing.T) {
 	t.Helper()
 	for _, v := range envVars {

@@ -17,7 +17,6 @@ const (
 	envFlagSet                // any non-empty value is on
 )
 
-// dynamicDefault is a default that depends on the machine or on other variables.
 type dynamicDefault int
 
 const (
@@ -35,12 +34,11 @@ const (
 type envVar struct {
 	name      string
 	kind      envKind
-	defaultOn bool           // for flags
-	fallback  string         // for text
-	dynamic   dynamicDefault // for text
+	defaultOn bool
+	fallback  string
+	dynamic   dynamicDefault
 }
 
-// envVars lists the variables brew's config reports when set to a non-default value.
 var envVars = []envVar{
 	{name: "HOMEBREW_ALLOWED_TAPS"},
 	{name: "HOMEBREW_API_AUTO_UPDATE_SECS", fallback: "450"},
@@ -187,7 +185,6 @@ var falsyValues = []string{"false", "no", "off", "nil", "0"}
 
 var sensitiveName = regexp.MustCompile(`(?i)(cookie|key|token|password|passphrase|auth)`)
 
-// flagEnabled is how a flag reads value, which is not empty.
 func (v envVar) flagEnabled(value string) bool {
 	return v.kind == envFlagSet || !slices.Contains(falsyValues, strings.ToLower(value))
 }
@@ -283,7 +280,6 @@ func (e *env) nonDefaultVariables() []envVar {
 	return out
 }
 
-// configValue is how the config listing shows a variable.
 func (e *env) configValue(v envVar) (string, error) {
 	value := os.Getenv(v.name)
 	switch {

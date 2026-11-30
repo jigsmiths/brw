@@ -10,9 +10,7 @@ import (
 	"github.com/jigsmiths/brw/internal/cellar"
 )
 
-// system is what config, shellenv and --env ask the machine, so tests can answer for it.
 type system interface {
-	// output is the trimmed stdout of a command; a failing command is an error.
 	output(name string, args ...string) (string, error)
 	parentProcessName() string
 	executablePath() string

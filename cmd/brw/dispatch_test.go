@@ -16,7 +16,6 @@ import (
 	"github.com/jigsmiths/brw/internal/cellar"
 )
 
-// fakeSystem answers the machine questions from tables.
 type fakeSystem struct {
 	outputs map[string]string
 	parent  string
@@ -36,7 +35,6 @@ func (f fakeSystem) executablePath() string    { return f.exe }
 func (f fakeSystem) cpuCount() int             { return f.cpus }
 func (f fakeSystem) builtOn() cellar.BuiltOn   { return f.built }
 
-// dispatchEnv is an env over a throwaway prefix, with the cache and prefix variables pinned.
 func dispatchEnv(t *testing.T) (*env, string) {
 	t.Helper()
 	prefix := t.TempDir()
@@ -47,7 +45,6 @@ func dispatchEnv(t *testing.T) (*env, string) {
 	return &env{host: mac, client: client, defaultPrefix: prefix, sys: fakeSystem{}}, prefix
 }
 
-// loopbackOnly lets the test API server answer and keeps everything else offline.
 type loopbackOnly struct{}
 
 func (loopbackOnly) RoundTrip(r *http.Request) (*http.Response, error) {

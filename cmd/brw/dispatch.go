@@ -25,7 +25,6 @@ type optionSpec struct {
 	desc  string
 }
 
-// commandSpec mirrors what brew's argument parser knows about a command.
 type commandSpec struct {
 	usage     string
 	desc      string
@@ -185,7 +184,6 @@ func (c commandSpec) parse(args []string) (parsedArgs, error) {
 	return p, nil
 }
 
-// start parses args, or prints the help when it was asked for.
 func (c commandSpec) start(e *env, args []string) (p parsedArgs, done bool, err error) {
 	if helpRequested(args) {
 		_, err = fmt.Fprintln(e.out, c.help())

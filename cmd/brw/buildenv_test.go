@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// buildEnvFixture is a prefix with brew's compiler shims and a CLT with an SDK for macOS 26.
 func buildEnvFixture(t *testing.T) (e *env, prefix, sdk string) {
 	t.Helper()
 	e, prefix = dispatchEnv(t)

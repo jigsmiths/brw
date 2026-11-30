@@ -38,7 +38,6 @@ func resolveAlias(cmd string) string {
 	return cmd
 }
 
-// brwCommands are the commands run dispatches, without aliases.
 var brwCommands = []string{
 	"help", "list", "search", "deps", "uses", "outdated", "info", "install", "reinstall", "upgrade", "leaves",
 	"uninstall", "autoremove", "link", "unlink", "cleanup", "pin", "unpin", "services", "version", "update",
