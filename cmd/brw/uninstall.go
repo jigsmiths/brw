@@ -18,7 +18,7 @@ import (
 )
 
 func uninstallCommand(e *env, args []string) error {
-	fs := newFlagSet("uninstall")
+	fs := newFlagSet(e, "uninstall")
 	var dryRun bool
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	var o uninstall.Options
@@ -92,7 +92,7 @@ func uninstallCommand(e *env, args []string) error {
 }
 
 func autoremoveCommand(e *env, args []string) error {
-	fs := newFlagSet("autoremove")
+	fs := newFlagSet(e, "autoremove")
 	var dryRun bool
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	rest, err := parse(fs, args)

@@ -13,7 +13,7 @@ import (
 )
 
 func reinstallCommand(e *env, args []string) error {
-	fs := newFlagSet("reinstall")
+	fs := newFlagSet(e, "reinstall")
 	var dryRun bool
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	kinds := kindFlags(fs)

@@ -30,14 +30,9 @@ type outdatedJSON struct {
 }
 
 func outdatedCommand(e *env, args []string) error {
-	fs := newFlagSet("outdated")
+	fs := newFlagSet(e, "outdated")
 	prefix := prefixFlag(e, fs)
 	asJSON := fs.Bool("json", false, "print JSON")
-	var quiet, verbose bool
-	fs.BoolVar(&quiet, "quiet", false, "names only")
-	fs.BoolVar(&quiet, "q", false, "names only")
-	fs.BoolVar(&verbose, "verbose", false, "show versions")
-	fs.BoolVar(&verbose, "v", false, "show versions")
 	fetchHead := fs.Bool("fetch-HEAD", false, "fetch each HEAD formula's repository to see whether it is outdated")
 	kinds := kindFlags(fs)
 	var o outdated.CaskOptions
@@ -88,7 +83,7 @@ func outdatedCommand(e *env, args []string) error {
 		return err
 	}
 
-	long := !quiet && (verbose || e.tty)
+	long := !e.quiet && (e.verbose || e.tty)
 	var b strings.Builder
 	for _, r := range formulae {
 		b.WriteString(r.FullName)

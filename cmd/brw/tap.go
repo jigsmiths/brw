@@ -25,7 +25,7 @@ const (
 var errCoreTap = errors.New("unlike brew, brw reads core from the API, so homebrew/core is not tapped or untapped")
 
 func tapCommand(e *env, args []string) error {
-	fs := newFlagSet("tap")
+	fs := newFlagSet(e, "tap")
 	var dryRun, force, customRemote bool
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	fs.BoolVar(&force, "force", false, "tap homebrew/cask")

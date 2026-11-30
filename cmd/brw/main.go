@@ -92,11 +92,11 @@ type env struct {
 
 	plutil func(path string) ([]byte, error)
 
-	clipboardBroken func() bool
-	termWidth       func() int
-	verbose, debug  bool
-	takeOwnership   func(paths []string, group string, sticky bool) error
-	userExists      func(name string) bool
+	clipboardBroken       func() bool
+	termWidth             func() int
+	quiet, verbose, debug bool
+	takeOwnership         func(paths []string, group string, sticky bool) error
+	userExists            func(name string) bool
 }
 
 func (e *env) kegs(prefix string) ([]cellar.Keg, error) {

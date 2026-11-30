@@ -2,36 +2,35 @@ package main
 
 import (
 	"errors"
-	"flag"
-	"io"
 	"strings"
+
+	"github.com/jigsmiths/brw/internal/opts"
 )
 
-func newFlagSet(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	return fs
+type flagSet struct {
+	*opts.Set
+	e    *env
+	name string
 }
 
-func parse(fs *flag.FlagSet, args []string) ([]string, error) {
-	var pos []string
-	for {
-		if err := fs.Parse(args); err != nil {
-			return nil, err
-		}
-		if fs.NArg() == 0 {
-			return pos, nil
-		}
-		pos = append(pos, fs.Arg(0))
-		args = fs.Args()[1:]
+func newFlagSet(e *env, name string) *flagSet {
+	return &flagSet{Set: opts.New(), e: e, name: name}
+}
+
+func parse(fs *flagSet, args []string) ([]string, error) {
+	pos, err := fs.Parse(args)
+	if err != nil {
+		return nil, err
 	}
+	fs.e.quiet, fs.e.verbose, fs.e.debug = fs.Universal.Quiet, fs.Universal.Verbose, fs.Universal.Debug
+	return pos, nil
 }
 
-func prefixFlag(e *env, fs *flag.FlagSet) *string {
+func prefixFlag(e *env, fs *flagSet) *string {
 	return fs.String("prefix", defaultPrefix(e.host), "brw prefix")
 }
 
-func changeFlags(e *env, fs *flag.FlagSet, dryRun *bool) (prefix, journal *string) {
+func changeFlags(e *env, fs *flagSet, dryRun *bool) (prefix, journal *string) {
 	prefix = prefixFlag(e, fs)
 	journal = fs.String("journal", "", "append changes to this file")
 	if dryRun != nil {
@@ -40,7 +39,7 @@ func changeFlags(e *env, fs *flag.FlagSet, dryRun *bool) (prefix, journal *strin
 	}
 	return prefix, journal
 }
-func kindFlags(fs *flag.FlagSet) func() (formulaOnly, caskOnly bool, err error) {
+func kindFlags(fs *flagSet) func() (formulaOnly, caskOnly bool, err error) {
 
 	var formula, cask bool
 	for _, n := range []string{"formula", "formulae"} {

@@ -22,7 +22,7 @@ func untrustCommand(e *env, args []string) error {
 }
 
 func trustOrUntrust(e *env, cmd string, args []string) error {
-	fs := newFlagSet(cmd)
+	fs := newFlagSet(e, cmd)
 	prefix := prefixFlag(e, fs)
 	asTap := fs.Bool("tap", false, "the name is a tap")
 	asFormula := fs.Bool("formula", false, "the name is a formula")

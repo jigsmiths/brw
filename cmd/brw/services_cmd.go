@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -62,7 +61,7 @@ type servicesOpts struct {
 }
 
 func parseServices(e *env, args []string) (serviceSub, *servicesOpts, error) {
-	flags := newFlagSet("services")
+	flags := newFlagSet(e, "services")
 	o := &servicesOpts{}
 	flags.StringVar(&o.prefix, "prefix", defaultPrefix(e.host), "brw prefix")
 	flags.StringVar(&o.journal, "journal", "", "append changes to this file")
@@ -71,12 +70,6 @@ func parseServices(e *env, args []string) (serviceSub, *servicesOpts, error) {
 	maxWait := flags.String(optMaxWait, "", "wait at most this many seconds for stop")
 	for _, n := range []string{optDryRun, "n"} {
 		flags.BoolVar(&o.dryRun, n, false, "show what would change")
-	}
-	for _, n := range []string{optVerbose, "v"} {
-		flags.BoolVar(&o.verbose, n, false, "show more")
-	}
-	for _, n := range []string{"debug", "d"} {
-		flags.BoolVar(&o.debug, n, false, "show debugging information")
 	}
 	flags.BoolVar(&o.all, optAll, false, "act on all services")
 	flags.BoolVar(&o.json, optJSON, false, "print JSON")
@@ -87,7 +80,8 @@ func parseServices(e *env, args []string) (serviceSub, *servicesOpts, error) {
 		return serviceSub{}, nil, errors.Join(err, errors.New(servicesUsage))
 	}
 	passed := map[string]bool{}
-	flags.Visit(func(f *flag.Flag) { passed[canonicalOption(f.Name)] = true })
+	o.verbose, o.debug = flags.Universal.Verbose, flags.Universal.Debug
+	flags.Visit(func(name string) { passed[canonicalOption(name)] = true })
 	o.maxWait = defaultMaxWait
 	if passed[optMaxWait] {
 		o.maxWait = services.ToF(*maxWait)

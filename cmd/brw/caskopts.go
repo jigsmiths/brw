@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -20,7 +19,7 @@ type caskFlags struct {
 
 func flagName(key cask.DirKey) string { return strings.ReplaceAll(string(key), "_", "-") }
 
-func caskDirFlags(fs *flag.FlagSet) caskFlags {
+func caskDirFlags(fs *flagSet) caskFlags {
 	f := caskFlags{dirs: map[cask.DirKey]*string{}}
 	for _, key := range cask.DirKeys {
 		f.dirs[key] = fs.String(flagName(key), "", "target location for "+string(key)+" (default: "+cask.DefaultDir(key, "~")+")")
@@ -28,11 +27,11 @@ func caskDirFlags(fs *flag.FlagSet) caskFlags {
 	return f
 }
 
-func (f caskFlags) options(fs *flag.FlagSet, home string) caskOptions {
+func (f caskFlags) options(fs *flagSet, home string) caskOptions {
 	explicit := map[cask.DirKey]string{}
-	fs.Visit(func(set *flag.Flag) {
+	fs.Visit(func(set string) {
 		for key, value := range f.dirs {
-			if set.Name == flagName(key) {
+			if set == flagName(key) {
 				explicit[key] = cask.ExpandDir(*value, home)
 			}
 		}
@@ -40,15 +39,15 @@ func (f caskFlags) options(fs *flag.FlagSet, home string) caskOptions {
 	return caskOptions{explicit: explicit}
 }
 
-func (f caskFlags) rejectWithFormula(fs *flag.FlagSet, formulaOnly bool) error {
+func (f caskFlags) rejectWithFormula(fs *flagSet, formulaOnly bool) error {
 	if !formulaOnly {
 		return nil
 	}
 	var err error
-	fs.Visit(func(set *flag.Flag) {
+	fs.Visit(func(set string) {
 		for key := range f.dirs {
-			if err == nil && set.Name == flagName(key) {
-				err = fmt.Errorf("Options --formula and --%s are mutually exclusive.", set.Name) //nolint:staticcheck // matches brew's error text
+			if err == nil && set == flagName(key) {
+				err = fmt.Errorf("Options --formula and --%s are mutually exclusive.", set) //nolint:staticcheck // matches brew's error text
 			}
 		}
 	})

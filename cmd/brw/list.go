@@ -11,7 +11,7 @@ import (
 )
 
 func list(e *env, args []string) error {
-	fs := newFlagSet("list")
+	fs := newFlagSet(e, "list")
 	prefix := prefixFlag(e, fs)
 	versions := fs.Bool("versions", false, "show installed versions")
 	pinned := fs.Bool("pinned", false, "list only pinned formulae")

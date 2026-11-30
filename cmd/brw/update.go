@@ -16,7 +16,7 @@ import (
 )
 
 func updateCommand(e *env, args []string) error {
-	fs := newFlagSet("update")
+	fs := newFlagSet(e, "update")
 	prefix := prefixFlag(e, fs)
 	rest, err := parse(fs, args)
 	if err != nil {

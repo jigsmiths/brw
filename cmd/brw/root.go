@@ -2,9 +2,10 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"os"
 	"regexp"
+
+	"github.com/jigsmiths/brw/internal/opts"
 )
 
 const rootRefusal = `Running brw as root is extremely dangerous and no longer supported.
@@ -24,18 +25,9 @@ func refuseRoot(e *env, cmd string) error {
 
 }
 
-type tracing struct{ verbose, debug bool }
+type tracing = opts.Universal
 
-func traceFlags(fs *flag.FlagSet) *tracing {
-	var t tracing
-	for _, name := range []string{"verbose", "v"} {
-		fs.BoolVar(&t.verbose, name, false, "print the installer's verbose output")
-	}
-	for _, name := range []string{"debug", "d"} {
-		fs.BoolVar(&t.debug, name, false, "trace the commands the installer runs, with --verbose")
-	}
-	return &t
-}
+func traceFlags(fs *flagSet) *tracing { return &fs.Universal }
 
 func detectContainer() bool {
 	for _, marker := range []string{"/.dockerenv", "/run/.containerenv"} {

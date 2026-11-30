@@ -23,7 +23,7 @@ import (
 const defaultPruneDays = 120
 
 func cleanupCommand(e *env, args []string) (err error) {
-	fs := newFlagSet("cleanup")
+	fs := newFlagSet(e, "cleanup")
 	var dryRun, scrub, prunePrefix bool
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	prune := fs.String("prune", "", "remove cached downloads older than this many days, or `all`")

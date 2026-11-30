@@ -29,7 +29,7 @@ func (r rootLaunchctl) Print(domain, label string) (string, error) {
 func (r rootLaunchctl) List(label string) (string, error) { return r.query("list", label) }
 
 func (e *env) setTracing(t tracing) {
-	e.verbose, e.debug = t.verbose, t.debug || os.Getenv("HOMEBREW_DEBUG") != ""
+	e.verbose, e.debug = t.Verbose, t.Debug || os.Getenv("HOMEBREW_DEBUG") != ""
 }
 
 func (e *env) runner() sudo.Runner {

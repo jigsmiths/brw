@@ -10,7 +10,7 @@ import (
 )
 
 func depsCommand(e *env, args []string) error {
-	fs := newFlagSet("deps")
+	fs := newFlagSet(e, "deps")
 	prefix := prefixFlag(e, fs)
 	tree := fs.Bool("tree", false, "show the declared dependency tree")
 	direct := fs.Bool("1", false, "only direct declared dependencies")
@@ -69,7 +69,7 @@ func depsCommand(e *env, args []string) error {
 }
 
 func usesCommand(e *env, args []string) error {
-	fs := newFlagSet("uses")
+	fs := newFlagSet(e, "uses")
 	prefix := prefixFlag(e, fs)
 	installed := fs.Bool("installed", false, "only installed formulae")
 	recursive := fs.Bool("recursive", false, "include indirect dependents (installed lists always do)")
