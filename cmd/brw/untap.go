@@ -18,7 +18,7 @@ import (
 )
 
 func untapCommand(e *env, args []string) error {
-	fs := newFlagSet("untap")
+	fs := newFlagSet(e, "untap")
 	var dryRun, force bool
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	fs.BoolVar(&force, "force", false, "uninstall the tap's formulae and casks without asking")

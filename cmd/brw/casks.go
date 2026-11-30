@@ -423,8 +423,8 @@ func (e *env) caskInstaller(root *fsx.Root, prefix, appDir, home, cacheDir strin
 		CacheDir:    cacheDir,
 		Log:         e.out,
 		Warn:        e.err,
-		Verbose:     trace.verbose,
-		Debug:       trace.debug,
+		Verbose:     trace.Verbose,
+		Debug:       trace.Debug,
 		Run:         e.sudoRun,
 		FindService: e.findService,
 	}

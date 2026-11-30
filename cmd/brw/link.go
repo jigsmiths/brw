@@ -20,7 +20,7 @@ import (
 )
 
 func linkCommand(e *env, args []string) error {
-	fs := newFlagSet("link")
+	fs := newFlagSet(e, "link")
 	var force, dryRun, overwrite bool
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	fs.BoolVar(&force, "force", false, "link a keg-only formula")
@@ -42,7 +42,7 @@ func linkCommand(e *env, args []string) error {
 }
 
 func unlinkCommand(e *env, args []string) error {
-	fs := newFlagSet("unlink")
+	fs := newFlagSet(e, "unlink")
 	var dryRun bool
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	names, err := parse(fs, args)

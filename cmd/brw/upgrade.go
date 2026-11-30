@@ -24,7 +24,7 @@ import (
 )
 
 func upgradeCommand(e *env, args []string) error {
-	fs := newFlagSet("upgrade")
+	fs := newFlagSet(e, "upgrade")
 	var dryRun bool
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	kinds := kindFlags(fs)

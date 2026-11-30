@@ -11,7 +11,7 @@ import (
 )
 
 func leavesCommand(e *env, args []string) error {
-	fs := newFlagSet("leaves")
+	fs := newFlagSet(e, "leaves")
 	prefixArg := prefixFlag(e, fs)
 	var onRequest, asDependency bool
 	fs.BoolVar(&onRequest, "installed-on-request", false, "only leaves that were installed by name")

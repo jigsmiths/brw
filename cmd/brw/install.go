@@ -29,7 +29,7 @@ import (
 )
 
 func installCommand(e *env, args []string) error {
-	fs := newFlagSet("install")
+	fs := newFlagSet(e, "install")
 	var dryRun bool
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	kinds := kindFlags(fs)

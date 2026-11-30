@@ -14,7 +14,7 @@ import (
 )
 
 func searchCommand(e *env, args []string) error {
-	fs := newFlagSet("search")
+	fs := newFlagSet(e, "search")
 	prefix := prefixFlag(e, fs)
 	desc := fs.Bool("desc", false, "search descriptions")
 	kinds := kindFlags(fs)

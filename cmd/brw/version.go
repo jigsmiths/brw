@@ -43,7 +43,7 @@ func versionLine(version, revision string) string {
 }
 
 func versionCommand(e *env, args []string) error {
-	fs := newFlagSet("version")
+	fs := newFlagSet(e, "version")
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err

@@ -18,7 +18,7 @@ import (
 )
 
 func infoCommand(e *env, args []string) error {
-	fs := newFlagSet("info")
+	fs := newFlagSet(e, "info")
 	prefix := prefixFlag(e, fs)
 	asJSON := fs.Bool("json", false, "print JSON")
 	kinds := kindFlags(fs)

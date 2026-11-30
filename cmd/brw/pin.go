@@ -22,7 +22,7 @@ func unpinCommand(e *env, args []string) error { return pinOrUnpin(e, "unpin", a
 
 // An unknown name fails before anything changes; a known but uninstalled one is skipped (failing pin, not unpin).
 func pinOrUnpin(e *env, verb string, args []string) error {
-	fs := newFlagSet(verb)
+	fs := newFlagSet(e, verb)
 	prefixArg, journal := changeFlags(e, fs, nil)
 	names, err := parse(fs, args)
 	if err != nil {
