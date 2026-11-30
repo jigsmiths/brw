@@ -27,8 +27,7 @@ type testInstall struct {
 	url            string
 	hits           *atomic.Int32
 	body           []byte
-	// temp is HOMEBREW_TEMP, where a cask's private temporary directory is made.
-	temp string
+	temp           string
 }
 
 func newTestInstall(t *testing.T, body []byte) *testInstall {

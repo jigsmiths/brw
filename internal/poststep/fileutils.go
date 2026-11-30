@@ -15,8 +15,6 @@ import (
 	"github.com/jigsmiths/brw/internal/fsx"
 )
 
-// What Ruby's FileUtils, Dir and File do, so that a step behaves and fails as it does in brew.
-
 const (
 	stepDirMode  fs.FileMode = 0o777
 	stepFileMode fs.FileMode = 0o666
@@ -156,7 +154,6 @@ func (r *runner) chtimes(abs string, mtime time.Time) error {
 	return os.Chtimes(abs, mtime, mtime) //fsx:allow brew's File.utime on a path the step named
 }
 
-// followLink is where a write to a symlink lands, which may be a path that is not there yet.
 func followLink(abs string) string {
 	for range maxLinkDepth {
 		if !isSymlink(abs) {
@@ -360,7 +357,6 @@ func (r *runner) copyDirectory(source, dest string, fi fs.FileInfo, preserve, re
 	return r.copyMetadata(fi, dest)
 }
 
-// copyMetadata keeps the times and mode; the owner is left to the user the process runs as.
 func (r *runner) copyMetadata(fi fs.FileInfo, dest string) error {
 	if err := r.chtimes(dest, fi.ModTime()); err != nil {
 		return rubyErr(err, "apply2files", dest)

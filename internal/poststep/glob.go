@@ -30,7 +30,6 @@ const (
 	globMagic          = "?*[{"
 )
 
-// searchPath lists the path under every directory of PATH, an empty entry meaning the working directory.
 func (r *runner) searchPath(path string) ([]string, error) {
 	dirs := strings.Split(os.Getenv("PATH"), string(os.PathListSeparator))
 	for len(dirs) > 0 && dirs[len(dirs)-1] == "" {

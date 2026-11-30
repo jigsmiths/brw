@@ -120,7 +120,6 @@ func (r *runner) runCommandStep(s step, c sudo.Command, privilege sudo.Privilege
 	return r.captureStdout(s, res.Stdout)
 }
 
-// userCommand runs a step's command as the user, whatever runner the context has for the privileged ones.
 func (r *runner) userCommand(c sudo.Command) (sudo.Result, error) {
 	c.Secrets = sudo.SensitiveValues()
 	return sudo.Exec(r.ctx, c)

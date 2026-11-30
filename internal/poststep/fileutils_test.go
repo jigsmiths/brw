@@ -14,7 +14,6 @@ func (f *fixture) abs(rel string) string { return filepath.Join(f.prefix, rel) }
 
 var formulaStepPrefix = regexp.MustCompile(`^post_install step \d+ \([a-z_]+\): `)
 
-// specErr is what brew raises: the formula wrapper around it is brw's.
 func (f *fixture) specErr(steps string) string {
 	f.t.Helper()
 	err := f.run(steps)

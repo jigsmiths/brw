@@ -27,7 +27,6 @@ type errorString string
 
 func (e errorString) Error() string { return string(e) }
 
-// backupMarker is where a path inside a cask's scratch directory records that it holds a backup.
 func (r *runner) backupMarker(path string) (string, bool) {
 	if !r.c.cask() {
 		return "", false
@@ -51,7 +50,6 @@ func (r *runner) backupMarker(path string) (string, bool) {
 	return filepath.Join(dir, backupDir, hex.EncodeToString(sum[:])), true
 }
 
-// checkBackup refuses a move out of the scratch directory of something that was moved in and is gone.
 func (r *runner) checkBackup(s step) error {
 	if s.Type != "move" || !r.c.cask() {
 		return nil

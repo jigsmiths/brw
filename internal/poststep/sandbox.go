@@ -197,7 +197,6 @@ type contextPayload struct {
 	AppDir  string `json:"appdir"`
 	Host    Host   `json:"host"`
 
-	// ScratchDir is the cask's temp directory, shared so the child sees the parent's move backups.
 	ScratchDir string `json:"scratch_dir,omitempty"`
 }
 

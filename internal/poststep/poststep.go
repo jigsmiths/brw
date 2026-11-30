@@ -39,7 +39,6 @@ type Context struct {
 	Arch   string // arm or intel
 	AppDir string
 
-	// Scratch is Cask#temp: the directory behind the temp base and the backup markers.
 	Scratch *Scratch
 
 	Host
@@ -498,7 +497,6 @@ func (r *runner) logf(format string, args ...any) {
 	}
 }
 
-// subject is what brew prints for the formula or cask the steps belong to.
 func (r *runner) subject() string {
 	if r.c.cask() {
 		return r.c.Token
@@ -663,7 +661,6 @@ func (r *runner) removePath(s step, abs string) error {
 	return nil
 }
 
-// destination is where a step's source ends up: inside the target when that is a directory.
 func destination(source, target string) string {
 	if isDir(target) {
 		return filepath.Join(target, filepath.Base(source))

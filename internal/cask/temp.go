@@ -17,7 +17,6 @@ type lifecycle struct {
 	name    string
 }
 
-// withLifecycle runs op with a private temporary directory that goes away after, or stays and is named if op failed.
 func (in *Installer) withLifecycle(token, name string, op func() error) (err error) {
 	outer := in.life
 	in.life = &lifecycle{scratch: poststep.NewScratch(in.tempParent(), token), name: name}
