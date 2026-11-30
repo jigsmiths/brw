@@ -59,7 +59,6 @@ func (re *Regexp) Find(text string, from int) (*Match, error) {
 	return re.find(text, from)
 }
 
-// find is Find for text already known to be valid UTF-8.
 func (re *Regexp) find(text string, from int) (*Match, error) {
 	if from > len(text) {
 		return nil, nil

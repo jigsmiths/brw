@@ -9,7 +9,6 @@ const flagOrder = "mix"
 
 var flagBits = map[byte]Options{'m': Multiline, 'i': IgnoreCase, 'x': Extended}
 
-// exprStr is Ruby's rb_reg_expr_str: the source with slashes and unprintable ASCII escaped.
 func exprStr(src string) string {
 	var b strings.Builder
 	rs := []rune(src)

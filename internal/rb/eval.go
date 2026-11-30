@@ -621,7 +621,6 @@ func binop(op string, l, r value) value {
 	return nil
 }
 
-// pathPlus is Pathname#+: an absolute other replaces the path.
 func pathPlus(p, other string) pathV {
 	if strings.HasPrefix(other, "/") {
 		return pathV(path.Clean(other))
@@ -781,7 +780,6 @@ func compile(r *regex) *rubyre.Regexp {
 	return re
 }
 
-// substitute is String#gsub or #sub with a replacement string, for a Regexp or a literal String pattern.
 func substitute(text string, pattern value, repl string, global bool) (string, bool) {
 	var out string
 	var changed bool

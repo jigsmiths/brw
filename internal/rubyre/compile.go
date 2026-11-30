@@ -46,7 +46,6 @@ const (
 	singleSet
 )
 
-// single is a pattern that always consumes exactly one character.
 type single struct {
 	kind singleKind
 	r    rune
@@ -221,7 +220,6 @@ func Compile(src string, opts Options) (re *Regexp, err error) {
 	return &Regexp{src: src, prog: c.prog, opts: opts}, nil
 }
 
-// resolve binds names and numbers in backreferences, conditionals and calls to final group numbers.
 func (c *compiler) resolve(n node) {
 	for _, b := range c.p.refs {
 		if b.name != "" {
@@ -276,7 +274,6 @@ func itoa(n int) string {
 	return string(b[i:])
 }
 
-// checkRecursion rejects calls that can recurse without consuming a character.
 func (c *compiler) checkRecursion(root node) {
 	if len(c.p.calls) == 0 {
 		return
@@ -345,7 +342,6 @@ func (c *compiler) checkRecursion(root node) {
 		}
 		return true
 	}
-	// edges: group -> groups called before any character is consumed.
 	var collect func(n node, from int) bool
 	collect = func(n node, from int) bool {
 		switch x := n.(type) {
@@ -594,7 +590,6 @@ func (c *compiler) alt(a altNode) {
 	}
 }
 
-// canMemo reports whether states at the current point depend only on the program counter and position.
 func (c *compiler) canMemo() bool { return !c.inLook && c.emptyDepth == 0 }
 
 func (c *compiler) newMemo() int {
@@ -810,7 +805,6 @@ func (c *compiler) repeatLoop(r *repeatNode, mode repMode) {
 	}
 }
 
-// analyze finds a literal prefix, anchoring and the possible first bytes to speed up searching.
 func (c *compiler) analyze(root node) {
 	if !c.hasCall && !c.callTarget[0] {
 		c.prog.required = requiredLiteral(root)

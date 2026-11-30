@@ -23,7 +23,6 @@ type classItem struct {
 	ascii  bool
 }
 
-// charClass is a bracket expression or a single-character escape such as \d.
 type charClass struct {
 	neg   bool
 	fold  bool
@@ -75,7 +74,6 @@ func (c *charClass) itemsMatch(r rune, skip predSkip) bool {
 	return false
 }
 
-// base is membership before case folding and the final negation; nested classes are already materialized.
 func (c *charClass) base(r rune, skip predSkip) bool {
 	in := c.itemsMatch(r, skip)
 	if in && c.and != nil {
@@ -84,7 +82,6 @@ func (c *charClass) base(r rune, skip predSkip) bool {
 	return in
 }
 
-// member is membership in a nested class, negation included.
 func (c *charClass) member(r rune, skip predSkip) bool {
 	if c.neg {
 		skip = skipNone
@@ -92,7 +89,6 @@ func (c *charClass) member(r rune, skip predSkip) bool {
 	return c.base(r, skip) != c.neg
 }
 
-// explicit is membership through listed characters and ranges only.
 func (c *charClass) explicit(r rune) bool { return c.base(r, skipAllTypes) && !c.neg }
 
 // matches folds case once, on the outermost class, as Onigmo does. A non-ASCII character does not match

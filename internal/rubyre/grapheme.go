@@ -48,7 +48,6 @@ var (
 	extPict = builtinProperty("extendedpictographic")
 )
 
-// builtinProperty is a property the generated tables are known to hold.
 func builtinProperty(name string) func(rune) bool {
 	rs, ok := propertyRanges(name)
 	if !ok {
@@ -66,7 +65,6 @@ func classOf(r rune) breakClass {
 	return gcbOther
 }
 
-// graphemeEnd returns the end of the extended grapheme cluster at pos (UAX #29).
 func graphemeEnd(text string, pos int) int {
 	r, w := utf8.DecodeRuneInString(text[pos:])
 	prev := classOf(r)
@@ -75,7 +73,7 @@ func graphemeEnd(text string, pos int) int {
 	if prev == gcbRI {
 		riCount = 1
 	}
-	pictSeq := extPict(r) // ExtPict Extend* so far
+	pictSeq := extPict(r)
 	zwjAfterPict := false
 	for end < len(text) {
 		nr, nw := utf8.DecodeRuneInString(text[end:])

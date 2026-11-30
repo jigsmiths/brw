@@ -7,7 +7,6 @@ var posixNames = map[string]bool{
 	"lower": true, "print": true, "punct": true, "space": true, "upper": true, "xdigit": true, "word": true,
 }
 
-// parseClass reads a bracket expression after its opening bracket.
 func (p *parser) parseClass(top bool) *charClass {
 	cc := &charClass{fold: top && p.f.icase}
 	if p.peek() == '^' {
@@ -18,7 +17,7 @@ func (p *parser) parseClass(top bool) *charClass {
 	if !p.more() {
 		p.fail("premature end of char-class")
 	}
-	p.pos++ // ]
+	p.pos++
 	cc.build()
 	return cc
 }
@@ -35,7 +34,6 @@ func (p *parser) closingBracketFollows() bool {
 	return false
 }
 
-// parseClassItems fills cc up to, but not including, the closing bracket.
 func (p *parser) parseClassItems(cc *charClass, first bool) {
 	for {
 		if !p.more() {
@@ -112,7 +110,6 @@ func (p *parser) parseClassItems(cc *charClass, first bool) {
 	}
 }
 
-// classChar adds r, or the range starting at r when a hyphen and an end follow.
 func (p *parser) classChar(cc *charClass, lo rune) {
 	if p.peek() == '-' && p.peekAt(1) != ']' && p.pos+1 < len(p.src) {
 		save := p.pos

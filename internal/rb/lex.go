@@ -45,7 +45,6 @@ type token struct {
 	ropts     rubyre.Options
 }
 
-// regexOptions reads the i, m, x and o flags that follow a regexp literal.
 func (l *lexer) regexOptions() rubyre.Options {
 	var opts rubyre.Options
 	for ; l.i < len(l.src) && strings.ContainsRune("imxo", l.src[l.i]); l.i++ {

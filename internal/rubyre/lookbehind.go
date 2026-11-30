@@ -139,7 +139,6 @@ func (c *compiler) behindAlternatives(x *lookNode) ([]behindAlt, bool) {
 	return out, true
 }
 
-// multiFoldAlts lists the folded strings a case-insensitive class also matches, such as "ss" for [ß].
 func (c *compiler) multiFoldAlts(cc *charClass) [][]rune {
 	if !cc.fold || cc.neg {
 		return nil

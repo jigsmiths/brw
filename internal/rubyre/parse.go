@@ -264,7 +264,6 @@ func (p *parser) parseSeq() node {
 	return catNode(items)
 }
 
-// isolatedOptions consumes (?imx-imx) and reports true, leaving the options in effect to the end of the group.
 func (p *parser) isolatedOptions() bool {
 	if !p.hasPrefix("(?") {
 		return false
@@ -286,7 +285,6 @@ func isOptionLetter(r rune) bool {
 	return r == 'i' || r == 'm' || r == 'x' || r == 'a' || r == 'd' || r == 'u'
 }
 
-// applyOptions reads option letters up to the terminator without consuming it.
 func (p *parser) applyOptions(term rune) {
 	on := true
 	for p.more() && p.peek() != term {
@@ -332,7 +330,6 @@ func isQuantifierStart(p *parser) bool {
 	return false
 }
 
-// peekInterval parses {n}, {n,}, {,m} and {n,m} without consuming; the length of the text is returned.
 func (p *parser) peekInterval() (lo, hi int, size int, ok bool) {
 	i := p.pos + 1
 	readNum := func() (int, bool) {
@@ -523,7 +520,7 @@ func (p *parser) parseGroupBody() node {
 }
 
 func (p *parser) parseGroup() node {
-	p.pos++ // (
+	p.pos++
 	if p.peek() != '?' {
 		return p.group(&groupNode{})
 	}
@@ -604,7 +601,7 @@ func (p *parser) namedGroup(term rune) node {
 }
 
 func (p *parser) parseConditional() node {
-	p.pos++ // (
+	p.pos++
 	c := &condNode{}
 	switch {
 	case p.peek() == '<' || p.peek() == '\'':
@@ -665,7 +662,7 @@ func (p *parser) parseConditional() node {
 }
 
 func (p *parser) parseEscape() node {
-	p.pos++ // backslash
+	p.pos++
 	if !p.more() {
 		p.fail("too short escape sequence")
 	}
@@ -760,7 +757,7 @@ func (p *parser) shorthand(c rune) *charClass {
 }
 
 func (p *parser) property(neg bool) *charClass {
-	p.pos++ // {
+	p.pos++
 	start := p.pos
 	for p.more() && p.peek() != '}' {
 		p.pos++
@@ -783,7 +780,6 @@ func (p *parser) property(neg bool) *charClass {
 	return cc
 }
 
-// refBracket reads <name> or 'name' after \k or \g, or reports false when no bracket follows.
 func (p *parser) refBracket() (string, bool) {
 	open := p.peek()
 	if open != '<' && open != '\'' {
@@ -801,7 +797,6 @@ func (p *parser) refBracket() (string, bool) {
 	return name, true
 }
 
-// refNumber resolves "3", "-2" and, for calls, "+1" to a group number.
 func (p *parser) refNumber(s string, call bool) (int, bool) {
 	body, sign := s, 0
 	switch s[0] {
@@ -900,7 +895,6 @@ func hexVal(r rune) int {
 	return 0
 }
 
-// escapedChar reads the escape at p.pos (after the backslash) that denotes a single character.
 func (p *parser) escapedChar(inClass bool) rune {
 	c := p.peek()
 	p.pos++

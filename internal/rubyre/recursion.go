@@ -1,6 +1,5 @@
 package rubyre
 
-// mustCall is the set of groups every match path through n calls.
 func mustCall(n node) map[int]bool {
 	switch x := n.(type) {
 	case *callNode:
@@ -56,8 +55,6 @@ func mustCall(n node) map[int]bool {
 	return nil
 }
 
-// checkMandatoryRecursion rejects a group that cannot match without calling itself, directly or through
-// other groups, because such a pattern never ends.
 func (c *compiler) checkMandatoryRecursion(root node) {
 	if len(c.p.calls) == 0 {
 		return

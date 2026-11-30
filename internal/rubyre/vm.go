@@ -142,7 +142,6 @@ func (m *vm) topMark() frame {
 	return m.stack[i]
 }
 
-// cut drops every choice point above the topmost marker but keeps undo records, and returns the marker.
 func (m *vm) cut() frame {
 	i := len(m.stack) - 1
 	for !isMark(m.stack[i].kind) {
@@ -231,7 +230,6 @@ func (m *vm) depth() int {
 	return m.cs.depth
 }
 
-// setLevelCap records a capture per call depth, which backreferences with a nest level read.
 func (m *vm) setLevelCap(group int, s span) {
 	if m.levelCaps == nil {
 		m.levelCaps = map[levelKey]span{}
@@ -524,7 +522,6 @@ func (m *vm) run(pc, pos int) (int, bool, error) {
 	}
 }
 
-// runStep matches a repeated single character at *pos and leaves backtracking frames for it.
 func (m *vm) runStep(in *inst, pc int, pos *int) bool {
 	text := m.text
 	p := *pos
@@ -539,7 +536,6 @@ func (m *vm) runStep(in *inst, pc int, pos *int) bool {
 	count := in.min
 	if in.mode == repLazy {
 		if m.memoOn && in.memoable && m.visited(in.memo, p) {
-			// Already explored: go straight to the next extension.
 			np, ok := m.extendLazy(in, pc, p, count)
 			if !ok {
 				return false
@@ -578,7 +574,6 @@ func (m *vm) runStep(in *inst, pc int, pos *int) bool {
 	return true
 }
 
-// extendLazy consumes one more character for a lazy run whose current position was already explored.
 func (m *vm) extendLazy(in *inst, pc, p, count int) (int, bool) {
 	for in.infinite || count < in.max {
 		np, ok := in.one.match(m.text, p)
@@ -598,7 +593,6 @@ func (m *vm) extendLazy(in *inst, pc, p, count int) (int, bool) {
 	return 0, false
 }
 
-// absentEnd finds the longest end such that text[pos:end] holds no match of the absent body.
 func (m *vm) absentEnd(in *inst, pos int) (int, bool, error) {
 	text := m.text
 	limit := len(text)

@@ -2,7 +2,6 @@ package rubyre
 
 import "unicode"
 
-// byteSet is a set of possible first bytes of a match.
 type byteSet [256]bool
 
 func (s *byteSet) markHigh() {
@@ -19,7 +18,6 @@ func (s *byteSet) markRune(r rune) {
 	s.markHigh()
 }
 
-// markOrbit marks r and every rune that folds together with it.
 func (s *byteSet) markOrbit(r rune) {
 	s.markRune(r)
 	for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
@@ -27,7 +25,6 @@ func (s *byteSet) markOrbit(r rune) {
 	}
 }
 
-// requiredLiteral is the longest case-sensitive literal that every match consumes, or "".
 func requiredLiteral(n node) string {
 	switch x := n.(type) {
 	case *litNode:
@@ -56,8 +53,6 @@ func requiredLiteral(n node) string {
 	return ""
 }
 
-// firstSet adds the bytes a match of n can start with. nullable reports that n can match without
-// consuming; ok is false when the set cannot be known.
 func (c *compiler) firstSet(n node, set *byteSet) (nullable, ok bool) {
 	switch x := n.(type) {
 	case emptyNode, keepNode, *assertNode, *lookNode:
