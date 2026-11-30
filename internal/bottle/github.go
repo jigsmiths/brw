@@ -14,7 +14,7 @@ import (
 	"github.com/jigsmiths/brw/internal/api"
 )
 
-// Unlike brew, brw does not run the custom_download_strategy.rb GoReleaser taps carry in lib/.
+// Unlike brew, brw does not run a tap's lib/custom_download_strategy.rb; it implements these classes by name.
 const (
 	GitHubPrivateRepo    = "GitHubPrivateRepositoryDownloadStrategy"
 	GitHubPrivateRelease = "GitHubPrivateRepositoryReleaseDownloadStrategy"

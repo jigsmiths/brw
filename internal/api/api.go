@@ -59,7 +59,6 @@ type Formula struct {
 		Stable struct {
 			URL      string `json:"url"`
 			Checksum string `json:"checksum"`
-			// Strategy is a tap's download strategy class, which brew's hash leaves out.
 			Strategy string `json:"-"`
 		} `json:"stable"`
 		Head struct {
