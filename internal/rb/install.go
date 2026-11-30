@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jigsmiths/brw/internal/rubyre"
 	"github.com/jigsmiths/brw/internal/ui"
 )
 
@@ -932,36 +933,15 @@ func (*buffer) rubyValue() {}
 
 func inspect(v value) string {
 	if re, ok := v.(*regex); ok {
-		return "/" + re.src + "/"
+		return rubyre.Inspect(re.src, re.opts)
 	}
 	return strconv.Quote(str(v))
 }
 
 func (x *buffer) replace(before, after value, all bool) bool {
-	if re, ok := before.(*regex); ok {
-		r := compile(re)
-		if all {
-			matched := r.MatchString(x.s)
-			x.s = r.ReplaceAllString(x.s, rubySub(str(after)))
-			return matched
-		}
-		loc := r.FindStringSubmatchIndex(x.s)
-		if loc == nil {
-			return false
-		}
-		out := r.ExpandString(nil, rubySub(str(after)), x.s, loc)
-		x.s = x.s[:loc[0]] + string(out) + x.s[loc[1]:]
-		return true
-	}
-	if !strings.Contains(x.s, str(before)) {
-		return false
-	}
-	n := -1
-	if !all {
-		n = 1
-	}
-	x.s = strings.Replace(x.s, str(before), str(after), n)
-	return true
+	out, changed := substitute(x.s, before, str(after), all)
+	x.s = out
+	return changed
 }
 
 func (x *buffer) edit(name string, before, after value, audit bool) value {
@@ -1014,11 +994,14 @@ func bufferMethod(x *buffer, name string, args []value) value {
 		}
 		return nil
 	case "get_make_var":
-		m := compile(makeVar(str(args[0]), makeValue)).FindStringSubmatch(x.s)
+		m, err := compile(makeVar(str(args[0]), makeValue)).Find(x.s, 0)
+		if err != nil {
+			fail("%s", err)
+		}
 		if m == nil {
 			failBuild("expected to find make variable %s", inspect(args[0]))
 		}
-		return rstr(m[1])
+		return rstr(x.s[m.Spans[1].Start:m.Spans[1].End])
 	case "to_s", "to_str":
 		return rstr(x.s)
 	}

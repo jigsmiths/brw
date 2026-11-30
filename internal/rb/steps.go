@@ -323,6 +323,9 @@ func (d *stepsDSL) call(in *interp, s *scope, c *callN, args []value, kw *hash) 
 		if r, ok := before.(*regex); ok {
 			f.put("before", rstr(r.src))
 			f.put("regexp", yes)
+			if r.opts != 0 {
+				f.put("regexp_options", rint(r.opts))
+			}
 		} else {
 			f.put("before", before)
 		}

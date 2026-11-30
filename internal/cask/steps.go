@@ -40,12 +40,8 @@ func (in *Installer) stepContext(token, version, staged string) poststep.Context
 	if in.Where.Prefix == "/opt/homebrew" {
 		repository = in.Where.Prefix
 	}
-	self, err := os.Executable()
-	if err != nil {
-		self = os.Args[0]
-	}
 	policy := poststep.NewSandboxPolicy(in.Where.Prefix, in.CacheDir, filepath.Join(in.Where.Home, "Library/Logs/Homebrew"), repository,
-		[]string{self, poststep.ChildCommand}, os.Stdin, in.Verbose, func(m string) {
+		[]string{poststep.UpgradeSafeExecutable(in.Where.Prefix, in.CacheDir), poststep.ChildCommand}, os.Stdin, in.Verbose, func(m string) {
 			if !slices.Contains(in.sandboxWarnings, m) {
 				in.warnf("%s", m)
 				in.sandboxWarnings = append(in.sandboxWarnings, m)

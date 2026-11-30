@@ -1,0 +1,484 @@
+{"p":"abc","o":0,"in":"xabcabc","r":"<\\0>","g":true,"str":false,"want":"x<abc><abc>","changed":true}
+{"p":"a.c","o":0,"in":"abc a\nc a.c","r":"<\\0>","g":true,"str":false,"want":"<abc> a\nc <a.c>","changed":true}
+{"p":"a.c","o":4,"in":"a\nc","r":"<\\0>","g":true,"str":false,"want":"<a\nc>","changed":true}
+{"p":"\\.","o":0,"in":"a.b.c","r":"<\\0>","g":true,"str":false,"want":"a<.>b<.>c","changed":true}
+{"p":"\\t","o":0,"in":"a\tb","r":"<\\0>","g":true,"str":false,"want":"a<\t>b","changed":true}
+{"p":"\\n","o":0,"in":"a\nb","r":"<\\0>","g":true,"str":false,"want":"a<\n>b","changed":true}
+{"p":"\\x41","o":0,"in":"ABC","r":"<\\0>","g":true,"str":false,"want":"<A>BC","changed":true}
+{"p":"\\x{41}","o":0,"in":"ABC","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid hex escape: /\\x{41}/"}
+{"p":"A","o":0,"in":"ABC","r":"<\\0>","g":true,"str":false,"want":"<A>BC","changed":true}
+{"p":"\\u{41 42}","o":0,"in":"ABAB","r":"<\\0>","g":true,"str":false,"want":"<AB><AB>","changed":true}
+{"p":"\\u{41 42}+","o":0,"in":"ABBB","r":"<\\0>","g":true,"str":false,"want":"<ABBB>","changed":true}
+{"p":"\\101","o":0,"in":"ABC","r":"<\\0>","g":true,"str":false,"want":"<A>BC","changed":true}
+{"p":"\\0","o":0,"in":"a\u0000b","r":"<\\0>","g":true,"str":false,"want":"a<\u0000>b","changed":true}
+{"p":"\\e","o":0,"in":"a\u001bb","r":"<\\0>","g":true,"str":false,"want":"a<\u001b>b","changed":true}
+{"p":"\\a","o":0,"in":"a\u0007b","r":"<\\0>","g":true,"str":false,"want":"a<\u0007>b","changed":true}
+{"p":"\\cA","o":0,"in":"a\u0001b","r":"<\\0>","g":true,"str":false,"want":"a<\u0001>b","changed":true}
+{"p":"\\C-a","o":0,"in":"a\u0001b","r":"<\\0>","g":true,"str":false,"want":"a<\u0001>b","changed":true}
+{"p":"é","o":0,"in":"café é","r":"<\\0>","g":true,"str":false,"want":"caf<é> <é>","changed":true}
+{"p":"\\xC3\\xA9","o":0,"in":"café","r":"<\\0>","g":true,"str":false,"want":"caf<é>","changed":true}
+{"p":"\\xE9","o":0,"in":"café","r":"<\\0>","g":true,"str":false,"err":"RegexpError: too short escaped multibyte character: /\\xE9/"}
+{"p":"\\y","o":0,"in":"xyz","r":"<\\0>","g":true,"str":false,"want":"x<y>z","changed":true}
+{"p":"\\/","o":0,"in":"a/b","r":"<\\0>","g":true,"str":false,"want":"a</>b","changed":true}
+{"p":"\\-","o":0,"in":"a-b","r":"<\\0>","g":true,"str":false,"want":"a<->b","changed":true}
+{"p":"{","o":0,"in":"a{b","r":"<\\0>","g":true,"str":false,"want":"a<{>b","changed":true}
+{"p":"a{","o":0,"in":"a{b","r":"<\\0>","g":true,"str":false,"want":"<a{>b","changed":true}
+{"p":"a{,}","o":0,"in":"a{,}b","r":"<\\0>","g":true,"str":false,"want":"<a{,}>b","changed":true}
+{"p":"a{1","o":0,"in":"a{1","r":"<\\0>","g":true,"str":false,"want":"<a{1>","changed":true}
+{"p":"a{1,2","o":0,"in":"aa{1,2","r":"<\\0>","g":true,"str":false,"want":"a<a{1,2>","changed":true}
+{"p":"x{ 2}","o":0,"in":"x{ 2}","r":"<\\0>","g":true,"str":false,"want":"<x{ 2}>","changed":true}
+{"p":"a*","o":0,"in":"baaac","r":"<\\0>","g":true,"str":false,"want":"<>b<aaa><>c<>","changed":true}
+{"p":"a+","o":0,"in":"baaac","r":"<\\0>","g":true,"str":false,"want":"b<aaa>c","changed":true}
+{"p":"a?","o":0,"in":"baaac","r":"<\\0>","g":true,"str":false,"want":"<>b<a><a><a><>c<>","changed":true}
+{"p":"a{2}","o":0,"in":"aaaaa","r":"<\\0>","g":true,"str":false,"want":"<aa><aa>a","changed":true}
+{"p":"a{2,}","o":0,"in":"aaaaa","r":"<\\0>","g":true,"str":false,"want":"<aaaaa>","changed":true}
+{"p":"a{,2}","o":0,"in":"aaaaa","r":"<\\0>","g":true,"str":false,"want":"<aa><aa><a><>","changed":true}
+{"p":"a{2,3}","o":0,"in":"aaaaaaa","r":"<\\0>","g":true,"str":false,"want":"<aaa><aaa>a","changed":true}
+{"p":"a*?","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"<>a<>a<>a<>","changed":true}
+{"p":"a+?","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"<a><a><a>","changed":true}
+{"p":"a??","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"<>a<>a<>a<>","changed":true}
+{"p":"a{2,3}?","o":0,"in":"aaaaa","r":"<\\0>","g":true,"str":false,"want":"<aa><aa>a","changed":true}
+{"p":"a{2}?","o":0,"in":"aaaaa","r":"<\\0>","g":true,"str":false,"want":"<aa><aa><>a<>","changed":true}
+{"p":"a*+","o":0,"in":"aaab","r":"<\\0>","g":true,"str":false,"want":"<aaa><>b<>","changed":true}
+{"p":"a++a","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"aaa","changed":false}
+{"p":"a?+a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"a","changed":false}
+{"p":"a{2}+","o":0,"in":"aaaaa","r":"<\\0>","g":true,"str":false,"want":"<aaaa>a","changed":true}
+{"p":"a{2,3}+","o":0,"in":"aaaa","r":"<\\0>","g":true,"str":false,"want":"<aaa>a","changed":true}
+{"p":"(?:ab)*","o":0,"in":"ababab","r":"<\\0>","g":true,"str":false,"want":"<ababab><>","changed":true}
+{"p":"(?:ab)+?","o":0,"in":"ababab","r":"<\\0>","g":true,"str":false,"want":"<ab><ab><ab>","changed":true}
+{"p":"(?:ab){2}","o":0,"in":"abababab","r":"<\\0>","g":true,"str":false,"want":"<abab><abab>","changed":true}
+{"p":"(a|ab)(c|bcd)(d*)","o":0,"in":"abcd","r":"[\\1|\\2|\\3]","g":true,"str":false,"want":"[a|bcd|]","changed":true}
+{"p":"(a*)*","o":0,"in":"aaab","r":"[\\1]","g":true,"str":false,"want":"[][]b[]","changed":true}
+{"p":"(a*)+","o":0,"in":"aaab","r":"[\\1]","g":true,"str":false,"want":"[][]b[]","changed":true}
+{"p":"(a|b)*","o":0,"in":"abab","r":"[\\1]","g":true,"str":false,"want":"[b][]","changed":true}
+{"p":"(a?)*?b","o":0,"in":"aab","r":"[\\1]","g":true,"str":false,"want":"[a]","changed":true}
+{"p":"(?:a|)*b","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"want":"<aab>","changed":true}
+{"p":"(?:a*)*b","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"want":"<aab>","changed":true}
+{"p":"a**","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"<aaa><>","changed":true}
+{"p":"a+*","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"<aaa><>","changed":true}
+{"p":"a+?+","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"<aaa>","changed":true}
+{"p":"(?:a+)++b","o":0,"in":"aaab","r":"<\\0>","g":true,"str":false,"want":"<aaab>","changed":true}
+{"p":"\\d{3}-\\d{4}","o":0,"in":"call 555-1234 now","r":"<\\0>","g":true,"str":false,"want":"call <555-1234> now","changed":true}
+{"p":".*","o":0,"in":"abc\ndef","r":"<\\0>","g":true,"str":false,"want":"<abc><>\n<def><>","changed":true}
+{"p":".*?","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"want":"<>a<>b<>c<>","changed":true}
+{"p":".+","o":0,"in":"abc\ndef","r":"<\\0>","g":true,"str":false,"want":"<abc>\n<def>","changed":true}
+{"p":"^","o":0,"in":"a\nb\n","r":"<\\0>","g":true,"str":false,"want":"<>a\n<>b\n","changed":true}
+{"p":"$","o":0,"in":"a\nb\n","r":"<\\0>","g":true,"str":false,"want":"a<>\nb<>\n<>","changed":true}
+{"p":"\\A","o":0,"in":"a\nb","r":"<\\0>","g":true,"str":false,"want":"<>a\nb","changed":true}
+{"p":"\\z","o":0,"in":"a\nb\n","r":"<\\0>","g":true,"str":false,"want":"a\nb\n<>","changed":true}
+{"p":"\\Z","o":0,"in":"a\nb\n","r":"<\\0>","g":true,"str":false,"want":"a\nb<>\n<>","changed":true}
+{"p":"\\Z","o":0,"in":"a\nb","r":"<\\0>","g":true,"str":false,"want":"a\nb<>","changed":true}
+{"p":"^b$","o":0,"in":"a\nb\nc","r":"<\\0>","g":true,"str":false,"want":"a\n<b>\nc","changed":true}
+{"p":"^$","o":0,"in":"a\n\nb","r":"<\\0>","g":true,"str":false,"want":"a\n<>\nb","changed":true}
+{"p":"\\G\\d","o":0,"in":"123a45","r":"<\\0>","g":true,"str":false,"want":"<1><2><3>a45","changed":true}
+{"p":"\\Ga","o":0,"in":"aaab","r":"<\\0>","g":true,"str":false,"want":"<a><a><a>b","changed":true}
+{"p":"a\\z","o":0,"in":"a\na","r":"<\\0>","g":true,"str":false,"want":"a\n<a>","changed":true}
+{"p":"\\b","o":0,"in":"ab cd","r":"<\\0>","g":true,"str":false,"want":"<>ab<> <>cd<>","changed":true}
+{"p":"\\B","o":0,"in":"ab cd","r":"<\\0>","g":true,"str":false,"want":"a<>b c<>d","changed":true}
+{"p":"\\bfoo\\b","o":0,"in":"foo food foo","r":"<\\0>","g":true,"str":false,"want":"<foo> food <foo>","changed":true}
+{"p":"\\b","o":0,"in":"aé b","r":"<\\0>","g":true,"str":false,"want":"<>aé<> <>b<>","changed":true}
+{"p":"[abc]","o":0,"in":"xaybzc","r":"<\\0>","g":true,"str":false,"want":"x<a>y<b>z<c>","changed":true}
+{"p":"[^abc]","o":0,"in":"abcxyz","r":"<\\0>","g":true,"str":false,"want":"abc<x><y><z>","changed":true}
+{"p":"[a-c]","o":0,"in":"abcdef","r":"<\\0>","g":true,"str":false,"want":"<a><b><c>def","changed":true}
+{"p":"[a-cx-z]","o":0,"in":"abcxyz","r":"<\\0>","g":true,"str":false,"want":"<a><b><c><x><y><z>","changed":true}
+{"p":"[-a]","o":0,"in":"a-b","r":"<\\0>","g":true,"str":false,"want":"<a><->b","changed":true}
+{"p":"[a-]","o":0,"in":"a-b","r":"<\\0>","g":true,"str":false,"want":"<a><->b","changed":true}
+{"p":"[a\\-z]","o":0,"in":"a-z","r":"<\\0>","g":true,"str":false,"want":"<a><-><z>","changed":true}
+{"p":"[\\]]","o":0,"in":"a]b","r":"<\\0>","g":true,"str":false,"want":"a<]>b","changed":true}
+{"p":"[]a]","o":0,"in":"a]b","r":"<\\0>","g":true,"str":false,"want":"<a><]>b","changed":true}
+{"p":"[\\^a]","o":0,"in":"a^b","r":"<\\0>","g":true,"str":false,"want":"<a><^>b","changed":true}
+{"p":"[a^]","o":0,"in":"a^b","r":"<\\0>","g":true,"str":false,"want":"<a><^>b","changed":true}
+{"p":"[\\d]","o":0,"in":"a1b2","r":"<\\0>","g":true,"str":false,"want":"a<1>b<2>","changed":true}
+{"p":"[\\w]","o":0,"in":"a_1-","r":"<\\0>","g":true,"str":false,"want":"<a><_><1>-","changed":true}
+{"p":"[\\s]","o":0,"in":"a \tb","r":"<\\0>","g":true,"str":false,"want":"a< ><\t>b","changed":true}
+{"p":"[\\D]","o":0,"in":"a1","r":"<\\0>","g":true,"str":false,"want":"<a>1","changed":true}
+{"p":"[\\h]","o":0,"in":"xAf9","r":"<\\0>","g":true,"str":false,"want":"x<A><f><9>","changed":true}
+{"p":"[\\H]","o":0,"in":"xAf9","r":"<\\0>","g":true,"str":false,"want":"<x>Af9","changed":true}
+{"p":"[[:alpha:]]","o":0,"in":"aé1_","r":"<\\0>","g":true,"str":false,"want":"<a><é>1_","changed":true}
+{"p":"[[:alnum:]]","o":0,"in":"aé1_","r":"<\\0>","g":true,"str":false,"want":"<a><é><1>_","changed":true}
+{"p":"[[:digit:]]","o":0,"in":"a1٣","r":"<\\0>","g":true,"str":false,"want":"a<1><٣>","changed":true}
+{"p":"[[:space:]]","o":0,"in":"a   b","r":"<\\0>","g":true,"str":false,"want":"a< >< >< >b","changed":true}
+{"p":"[[:upper:]]","o":0,"in":"aAÉé","r":"<\\0>","g":true,"str":false,"want":"a<A><É>é","changed":true}
+{"p":"[[:lower:]]","o":0,"in":"aAÉé","r":"<\\0>","g":true,"str":false,"want":"<a>AÉ<é>","changed":true}
+{"p":"[[:punct:]]","o":0,"in":"a.,;$+<=>^`|~","r":"<\\0>","g":true,"str":false,"want":"a<.><,><;><$><+><<><=><>><^><`><|><~>","changed":true}
+{"p":"[[:word:]]","o":0,"in":"aé_-","r":"<\\0>","g":true,"str":false,"want":"<a><é><_>-","changed":true}
+{"p":"[[:xdigit:]]","o":0,"in":"afgFG09","r":"<\\0>","g":true,"str":false,"want":"<a><f>g<F>G<0><9>","changed":true}
+{"p":"[[:cntrl:]]","o":0,"in":"a\u0001","r":"<\\0>","g":true,"str":false,"want":"a<\u0001><>","changed":true}
+{"p":"[[:blank:]]","o":0,"in":"a \tb\n","r":"<\\0>","g":true,"str":false,"want":"a< ><\t>b\n","changed":true}
+{"p":"[[:graph:]]","o":0,"in":"a b","r":"<\\0>","g":true,"str":false,"want":"<a> <b>","changed":true}
+{"p":"[[:print:]]","o":0,"in":"a b\u0001","r":"<\\0>","g":true,"str":false,"want":"<a>< ><b>\u0001","changed":true}
+{"p":"[[:ascii:]]","o":0,"in":"aé","r":"<\\0>","g":true,"str":false,"want":"<a>é","changed":true}
+{"p":"[[:^alpha:]]","o":0,"in":"a1b","r":"<\\0>","g":true,"str":false,"want":"a<1>b","changed":true}
+{"p":"[^[:alpha:]]","o":0,"in":"a1b","r":"<\\0>","g":true,"str":false,"want":"a<1>b","changed":true}
+{"p":"[[:alpha:][:digit:]]","o":0,"in":"a1_","r":"<\\0>","g":true,"str":false,"want":"<a><1>_","changed":true}
+{"p":"[[:alpha:]-z]","o":0,"in":"a-z","r":"<\\0>","g":true,"str":false,"err":"RegexpError: unmatched range specifier in char-class: /[[:alpha:]-z]/"}
+{"p":"[[:foo:]]","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid POSIX bracket type: /[[:foo:]]/"}
+{"p":"[a-z&&[^aeiou]]","o":0,"in":"abcdefghij","r":"<\\0>","g":true,"str":false,"want":"a<b><c><d>e<f><g><h>i<j>","changed":true}
+{"p":"[a-z&&[^aeiou]&&[^x-z]]","o":0,"in":"abcxyz","r":"<\\0>","g":true,"str":false,"want":"a<b><c>xyz","changed":true}
+{"p":"[\\w&&[^\\d]]","o":0,"in":"a1_2","r":"<\\0>","g":true,"str":false,"want":"<a>1<_>2","changed":true}
+{"p":"[a-c[x-z]]","o":0,"in":"abcxyzm","r":"<\\0>","g":true,"str":false,"want":"<a><b><c><x><y><z>m","changed":true}
+{"p":"[^a-c[x-z]]","o":0,"in":"abcxyzm","r":"<\\0>","g":true,"str":false,"want":"abcxyz<m>","changed":true}
+{"p":"[a[^b]]","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"want":"<a>b<c>","changed":true}
+{"p":"[\\p{L}&&\\p{Ll}]","o":0,"in":"aAbB","r":"<\\0>","g":true,"str":false,"want":"<a>A<b>B","changed":true}
+{"p":"[A-C]","o":0,"in":"ABCD","r":"<\\0>","g":true,"str":false,"want":"<A><B><C>D","changed":true}
+{"p":"[\\x41-\\x43]","o":0,"in":"ABCD","r":"<\\0>","g":true,"str":false,"want":"<A><B><C>D","changed":true}
+{"p":"[\\b]","o":0,"in":"a\bb","r":"<\\0>","g":true,"str":false,"want":"a<\b>b","changed":true}
+{"p":"[\\n]","o":0,"in":"a\nb","r":"<\\0>","g":true,"str":false,"want":"a<\n>b","changed":true}
+{"p":"[.]","o":0,"in":"a.b","r":"<\\0>","g":true,"str":false,"want":"a<.>b","changed":true}
+{"p":"[*+?]","o":0,"in":"a*b+c?","r":"<\\0>","g":true,"str":false,"want":"a<*>b<+>c<?>","changed":true}
+{"p":"[a-a]","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"want":"<a><a>b","changed":true}
+{"p":"[z-a]","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"err":"RegexpError: empty range in char class: /[z-a]/"}
+{"p":"[]","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"err":"RegexpError: empty char-class: /[]/"}
+{"p":"[a","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"err":"RegexpError: premature end of char-class: /[a/"}
+{"p":"[\\d-x]","o":0,"in":"a-x1","r":"<\\0>","g":true,"str":false,"err":"RegexpError: unmatched range specifier in char-class: /[\\d-x]/"}
+{"p":"[a-b-c]","o":0,"in":"a-bc","r":"<\\0>","g":true,"str":false,"want":"<a><-><b><c>","changed":true}
+{"p":"[é-ü]","o":0,"in":"aéüz","r":"<\\0>","g":true,"str":false,"want":"a<é><ü>z","changed":true}
+{"p":"[^é]","o":0,"in":"aé","r":"<\\0>","g":true,"str":false,"want":"<a>é","changed":true}
+{"p":"\\d+","o":0,"in":"a12 ٣4","r":"<\\0>","g":true,"str":false,"want":"a<12> ٣<4>","changed":true}
+{"p":"\\D+","o":0,"in":"a12b","r":"<\\0>","g":true,"str":false,"want":"<a>12<b>","changed":true}
+{"p":"\\w+","o":0,"in":"héllo wörld","r":"<\\0>","g":true,"str":false,"want":"<h>é<llo> <w>ö<rld>","changed":true}
+{"p":"\\W+","o":0,"in":"a, b","r":"<\\0>","g":true,"str":false,"want":"a<, >b","changed":true}
+{"p":"\\s+","o":0,"in":"a \t\nb c","r":"<\\0>","g":true,"str":false,"want":"a< \t\n>b c","changed":true}
+{"p":"\\S+","o":0,"in":"a b","r":"<\\0>","g":true,"str":false,"want":"<a> <b>","changed":true}
+{"p":"\\h+","o":0,"in":"xyz0aF","r":"<\\0>","g":true,"str":false,"want":"xyz<0aF>","changed":true}
+{"p":"\\H+","o":0,"in":"0aFxyz","r":"<\\0>","g":true,"str":false,"want":"0aF<xyz>","changed":true}
+{"p":"\\R","o":0,"in":"a\r\nb\nc\rd ef","r":"<\\0>","g":true,"str":false,"want":"a<\r\n>b<\n>c<\r>d< >e<>f","changed":true}
+{"p":"\\R+","o":0,"in":"a\r\n\r\nb","r":"<\\0>","g":true,"str":false,"want":"a<\r\n\r\n>b","changed":true}
+{"p":"\\X","o":0,"in":"éa","r":"<\\0>","g":true,"str":false,"want":"<é><a>","changed":true}
+{"p":"\\X+","o":0,"in":"éa\r\nb","r":"<\\0>","g":true,"str":false,"want":"<éa\r\nb>","changed":true}
+{"p":"\\X","o":0,"in":"🇯🇵🇺🇸","r":"<\\0>","g":true,"str":false,"want":"<🇯🇵><🇺🇸>","changed":true}
+{"p":"\\X","o":0,"in":"👨‍👩‍👧x","r":"<\\0>","g":true,"str":false,"want":"<👨‍👩‍👧><x>","changed":true}
+{"p":"\\X","o":0,"in":"각각","r":"<\\0>","g":true,"str":false,"want":"<각><각>","changed":true}
+{"p":"\\p{Alpha}+","o":0,"in":"aé1","r":"<\\0>","g":true,"str":false,"want":"<aé>1","changed":true}
+{"p":"\\p{L}+","o":0,"in":"aé1","r":"<\\0>","g":true,"str":false,"want":"<aé>1","changed":true}
+{"p":"\\p{Lu}","o":0,"in":"aAÉ","r":"<\\0>","g":true,"str":false,"want":"a<A><É>","changed":true}
+{"p":"\\p{Ll}","o":0,"in":"aAÉ","r":"<\\0>","g":true,"str":false,"want":"<a>AÉ","changed":true}
+{"p":"\\P{L}","o":0,"in":"a1","r":"<\\0>","g":true,"str":false,"want":"a<1>","changed":true}
+{"p":"\\p{^L}","o":0,"in":"a1","r":"<\\0>","g":true,"str":false,"want":"a<1>","changed":true}
+{"p":"\\p{Digit}","o":0,"in":"a1","r":"<\\0>","g":true,"str":false,"want":"a<1>","changed":true}
+{"p":"\\p{Greek}+","o":0,"in":"aαβγb","r":"<\\0>","g":true,"str":false,"want":"a<αβγ>b","changed":true}
+{"p":"\\p{Han}+","o":0,"in":"a漢字b","r":"<\\0>","g":true,"str":false,"want":"a<漢字>b","changed":true}
+{"p":"\\p{Hiragana}","o":0,"in":"aあb","r":"<\\0>","g":true,"str":false,"want":"a<あ>b","changed":true}
+{"p":"\\p{Emoji}","o":0,"in":"a😀1","r":"<\\0>","g":true,"str":false,"want":"a<😀><1>","changed":true}
+{"p":"\\p{Word}+","o":0,"in":"é_-","r":"<\\0>","g":true,"str":false,"want":"<é_>-","changed":true}
+{"p":"\\p{Alnum}+","o":0,"in":"é1-","r":"<\\0>","g":true,"str":false,"want":"<é1>-","changed":true}
+{"p":"\\p{Space}","o":0,"in":"a b","r":"<\\0>","g":true,"str":false,"want":"a< >b","changed":true}
+{"p":"\\p{Punct}","o":0,"in":"a.b","r":"<\\0>","g":true,"str":false,"want":"a<.>b","changed":true}
+{"p":"\\p{Upper}","o":0,"in":"aAÉ","r":"<\\0>","g":true,"str":false,"want":"a<A><É>","changed":true}
+{"p":"\\p{Any}","o":0,"in":"ab","r":"<\\0>","g":true,"str":false,"want":"<a><b>","changed":true}
+{"p":"\\p{Foo}","o":0,"in":"ab","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid character property name {Foo}: /\\p{Foo}/"}
+{"p":"\\p","o":0,"in":"ab","r":"<\\0>","g":true,"str":false,"want":"ab","changed":false}
+{"p":"\\p{","o":0,"in":"ab","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid character property name {}: /\\p{/"}
+{"p":"\\p{Sc}","o":0,"in":"a$€","r":"<\\0>","g":true,"str":false,"want":"a<$><€>","changed":true}
+{"p":"\\p{Zs}","o":0,"in":"a b ","r":"<\\0>","g":true,"str":false,"want":"a< >b< >","changed":true}
+{"p":"\\p{Latin}","o":0,"in":"aéα","r":"<\\0>","g":true,"str":false,"want":"<a><é>α","changed":true}
+{"p":"\\p{Cyrillic}+","o":0,"in":"abвг","r":"<\\0>","g":true,"str":false,"want":"ab<вг>","changed":true}
+{"p":"\\p{Cn}","o":0,"in":"a͸b","r":"<\\0>","g":true,"str":false,"want":"a<͸>b","changed":true}
+{"p":"\\p{ASCII}+","o":0,"in":"aé","r":"<\\0>","g":true,"str":false,"want":"<a>é","changed":true}
+{"p":"\\p{Alphabetic}","o":0,"in":"a1","r":"<\\0>","g":true,"str":false,"want":"<a>1","changed":true}
+{"p":"\\p{Math}","o":0,"in":"a+","r":"<\\0>","g":true,"str":false,"want":"a<+>","changed":true}
+{"p":"\\p{In_Basic_Latin}","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<a>","changed":true}
+{"p":"(a)(b)(c)","o":0,"in":"abc","r":"[\\3\\2\\1]","g":true,"str":false,"want":"[cba]","changed":true}
+{"p":"(a)|(b)","o":0,"in":"ab","r":"[\\1|\\2]","g":true,"str":false,"want":"[a|][|b]","changed":true}
+{"p":"(?:a)(b)","o":0,"in":"ab","r":"[\\1]","g":true,"str":false,"want":"[b]","changed":true}
+{"p":"(?<x>a)(?<y>b)","o":0,"in":"ab","r":"[\\k<y>\\k<x>]","g":true,"str":false,"want":"[ba]","changed":true}
+{"p":"(?'x'a)(?'y'b)","o":0,"in":"ab","r":"[\\k<y>\\k<x>]","g":true,"str":false,"want":"[ba]","changed":true}
+{"p":"(?<x>a)(b)","o":0,"in":"ab","r":"[\\1|\\2]","g":true,"str":false,"want":"[|]","changed":true}
+{"p":"(?<x>a)\\k<x>","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"<aa>a","changed":true}
+{"p":"(?<x>a)\\k'x'","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"<aa>a","changed":true}
+{"p":"(a)\\1","o":0,"in":"aab aa","r":"<\\0>","g":true,"str":false,"want":"<aa>b <aa>","changed":true}
+{"p":"(a)\\1+","o":0,"in":"aaaab","r":"<\\0>","g":true,"str":false,"want":"<aaaa>b","changed":true}
+{"p":"(a+)\\1","o":0,"in":"aaaaa","r":"<\\0>","g":true,"str":false,"want":"<aaaa>a","changed":true}
+{"p":"(\\w)\\1","o":0,"in":"hello wood","r":"<\\0>","g":true,"str":false,"want":"he<ll>o w<oo>d","changed":true}
+{"p":"(\\w+) \\1","o":0,"in":"the the cat cat sat","r":"<\\0>","g":true,"str":false,"want":"<the the> <cat cat> sat","changed":true}
+{"p":"(a)?b\\1","o":0,"in":"b ab aba","r":"<\\0>","g":true,"str":false,"want":"b ab <aba>","changed":true}
+{"p":"(a)?\\1b","o":0,"in":"ab b","r":"<\\0>","g":true,"str":false,"want":"ab b","changed":false}
+{"p":"(a)\\2(b)","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"want":"aab","changed":false}
+{"p":"\\1(a)","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"aa","changed":false}
+{"p":"(a)\\k<1>","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"<aa>","changed":true}
+{"p":"(a)(b)\\k<-1>","o":0,"in":"abb","r":"<\\0>","g":true,"str":false,"want":"<abb>","changed":true}
+{"p":"(a)(b)\\k<-2>","o":0,"in":"aba","r":"<\\0>","g":true,"str":false,"want":"<aba>","changed":true}
+{"p":"(?<n>a)\\k<n>","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"<aa>","changed":true}
+{"p":"(?<n>a)\\1","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"err":"RegexpError: numbered backref/call is not allowed. (use name): /(?<n>a)\\1/"}
+{"p":"(a)\\k<n>","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"err":"RegexpError: undefined name <n> reference: /(a)\\k<n>/"}
+{"p":"\\k<n>","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"err":"RegexpError: undefined name <n> reference: /\\k<n>/"}
+{"p":"(?<n>a)|(?<n>b)","o":0,"in":"ab","r":"[\\k<n>]","g":true,"str":false,"want":"[a][b]","changed":true}
+{"p":"(?<n>a)(?<n>b)?\\k<n>","o":0,"in":"aa ab ab","r":"<\\0>","g":true,"str":false,"want":"<aa> ab ab","changed":true}
+{"p":"(?<1>a)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid group name <1>: /(?<1>a)/"}
+{"p":"(?<>a)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: group name is empty: /(?<>a)/"}
+{"p":"(?<a-b>a)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<a>","changed":true}
+{"p":"(?<é>a)\\k<é>","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"<aa>","changed":true}
+{"p":"(a)\\1","o":1,"in":"aA","r":"<\\0>","g":true,"str":false,"want":"<aA>","changed":true}
+{"p":"(a)\\1","o":1,"in":"aA","r":"<\\0>","g":true,"str":false,"want":"<aA>","changed":true}
+{"p":"(?<n>ab)\\k<n>","o":1,"in":"abAB","r":"<\\0>","g":true,"str":false,"want":"<abAB>","changed":true}
+{"p":"(a)\\10","o":0,"in":"a\b","r":"<\\0>","g":true,"str":false,"want":"<a\b>","changed":true}
+{"p":"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\\10","o":0,"in":"abcdefghijj","r":"<\\0>","g":true,"str":false,"want":"<abcdefghijj>","changed":true}
+{"p":"\\8","o":0,"in":"8","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid backref number/name: /\\8/"}
+{"p":"(a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: end pattern with unmatched parenthesis: /(a/"}
+{"p":"a)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: unmatched close parenthesis: /a)/"}
+{"p":"()","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<>a<>","changed":true}
+{"p":"(?:)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<>a<>","changed":true}
+{"p":"(?#comment)a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<a>","changed":true}
+{"p":"a(?#x","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: end pattern in group: /a(?#x/"}
+{"p":"(?i)a","o":0,"in":"aA","r":"<\\0>","g":true,"str":false,"want":"<a><A>","changed":true}
+{"p":"a(?i)b","o":0,"in":"aB AB","r":"<\\0>","g":true,"str":false,"want":"<aB> AB","changed":true}
+{"p":"a(?i)b|c","o":0,"in":"aB C ac aC","r":"<\\0>","g":true,"str":false,"want":"<aB> C <ac> <aC>","changed":true}
+{"p":"(?i:a)b","o":0,"in":"aB Ab","r":"<\\0>","g":true,"str":false,"want":"aB <Ab>","changed":true}
+{"p":"(?i)a(?-i)b","o":0,"in":"AB Ab","r":"<\\0>","g":true,"str":false,"want":"AB <Ab>","changed":true}
+{"p":"(?i-m:a.)","o":4,"in":"A.","r":"<\\0>","g":true,"str":false,"want":"<A.>","changed":true}
+{"p":"(?m:a.b)","o":0,"in":"a\nb","r":"<\\0>","g":true,"str":false,"want":"<a\nb>","changed":true}
+{"p":"(?x: a b )","o":0,"in":"ab","r":"<\\0>","g":true,"str":false,"want":"<ab>","changed":true}
+{"p":"(?x) a b # comment","o":0,"in":"ab","r":"<\\0>","g":true,"str":false,"want":"<ab>","changed":true}
+{"p":"(?a)\\w","o":0,"in":"é a","r":"<\\0>","g":true,"str":false,"want":"é <a>","changed":true}
+{"p":"(?u)\\w","o":0,"in":"é a","r":"<\\0>","g":true,"str":false,"want":"<é> <a>","changed":true}
+{"p":"(?d)\\w","o":0,"in":"é a","r":"<\\0>","g":true,"str":false,"want":"é <a>","changed":true}
+{"p":"(?a)[[:alpha:]]","o":0,"in":"é a","r":"<\\0>","g":true,"str":false,"want":"é <a>","changed":true}
+{"p":"(?a)\\b","o":0,"in":"é a","r":"<\\0>","g":true,"str":false,"want":"é <>a<>","changed":true}
+{"p":"(?u)\\b","o":0,"in":"é a","r":"<\\0>","g":true,"str":false,"want":"<>é<> <>a<>","changed":true}
+{"p":"(?a)\\d","o":0,"in":"٣1","r":"<\\0>","g":true,"str":false,"want":"٣<1>","changed":true}
+{"p":"(?u)\\d","o":0,"in":"٣1","r":"<\\0>","g":true,"str":false,"want":"<٣><1>","changed":true}
+{"p":"(?u)\\s","o":0,"in":"  ","r":"<\\0>","g":true,"str":false,"want":"< >< >","changed":true}
+{"p":"(?z)a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: undefined group option: /(?z)a/"}
+{"p":"(?","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: end pattern in group: /(?/"}
+{"p":"(?<","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: end pattern with unmatched parenthesis: /(?</"}
+{"p":"(?<n","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid group name <n>: /(?<n/"}
+{"p":"(?P<n>a)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: undefined group option: /(?P<n>a)/"}
+{"p":"a(?=b)","o":0,"in":"ab ac","r":"<\\0>","g":true,"str":false,"want":"<a>b ac","changed":true}
+{"p":"a(?!b)","o":0,"in":"ab ac","r":"<\\0>","g":true,"str":false,"want":"ab <a>c","changed":true}
+{"p":"(?<=a)b","o":0,"in":"ab cb","r":"<\\0>","g":true,"str":false,"want":"a<b> cb","changed":true}
+{"p":"(?<!a)b","o":0,"in":"ab cb","r":"<\\0>","g":true,"str":false,"want":"ab c<b>","changed":true}
+{"p":"(?<=a|bc)d","o":0,"in":"ad bcd cd","r":"<\\0>","g":true,"str":false,"want":"a<d> bc<d> cd","changed":true}
+{"p":"(?<!a|bc)d","o":0,"in":"ad bcd cd","r":"<\\0>","g":true,"str":false,"want":"ad bcd c<d>","changed":true}
+{"p":"(?<=(?:a|bc))d","o":0,"in":"ad bcd cd","r":"<\\0>","g":true,"str":false,"want":"a<d> bc<d> cd","changed":true}
+{"p":"(?<=a(?:b|cd))d","o":0,"in":"abd","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid pattern in look-behind: /(?<=a(?:b|cd))d/"}
+{"p":"(?<=a*)b","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid pattern in look-behind: /(?<=a*)b/"}
+{"p":"(?<=a+)b","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid pattern in look-behind: /(?<=a+)b/"}
+{"p":"(?<=a{2})b","o":0,"in":"aab ab","r":"<\\0>","g":true,"str":false,"want":"aa<b> ab","changed":true}
+{"p":"(?<=a{1,2})b","o":0,"in":"aab ab","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid pattern in look-behind: /(?<=a{1,2})b/"}
+{"p":"(?<=(a))b","o":0,"in":"ab","r":"[\\1]","g":true,"str":false,"want":"a[a]","changed":true}
+{"p":"(?<!(a))b","o":0,"in":"cb","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid pattern in look-behind: /(?<!(a))b/"}
+{"p":"(?<=(?<x>a))b","o":0,"in":"ab","r":"[\\k<x>]","g":true,"str":false,"want":"a[a]","changed":true}
+{"p":"(?=(a))a","o":0,"in":"a","r":"[\\1]","g":true,"str":false,"want":"[a]","changed":true}
+{"p":"(?!(a))b","o":0,"in":"b","r":"[\\1]","g":true,"str":false,"want":"[]","changed":true}
+{"p":"(?<=\\d)(?=(\\d{3})+$)","o":0,"in":"1234567","r":",","g":true,"str":false,"want":"1,234,567","changed":true}
+{"p":"(?<=\\w)(?=(?:\\w{3})+\\b)","o":0,"in":"1234567","r":",","g":true,"str":false,"want":"1,234,567","changed":true}
+{"p":"(?<=^|,)x","o":0,"in":"x,x ,x","r":"<\\0>","g":true,"str":false,"want":"<x>,<x> ,<x>","changed":true}
+{"p":"(?<=\\b)b","o":0,"in":"a b","r":"<\\0>","g":true,"str":false,"want":"a <b>","changed":true}
+{"p":"(?<=\\Aa)b","o":0,"in":"ab","r":"<\\0>","g":true,"str":false,"want":"a<b>","changed":true}
+{"p":"(?<=^a)b","o":0,"in":"ab\nab","r":"<\\0>","g":true,"str":false,"want":"a<b>\na<b>","changed":true}
+{"p":"(?<=a$)b","o":0,"in":"ab","r":"<\\0>","g":true,"str":false,"want":"ab","changed":false}
+{"p":"(?<=é)b","o":0,"in":"éb","r":"<\\0>","g":true,"str":false,"want":"é<b>","changed":true}
+{"p":"(?<=.)b","o":0,"in":"ab","r":"<\\0>","g":true,"str":false,"want":"a<b>","changed":true}
+{"p":"(?<=[ab])c","o":0,"in":"ac bc cc","r":"<\\0>","g":true,"str":false,"want":"a<c> b<c> cc","changed":true}
+{"p":"(?<=x)(?=y)","o":0,"in":"xy","r":"<\\0>","g":true,"str":false,"want":"x<>y","changed":true}
+{"p":"(?<=a)(?<=b)c","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"want":"abc","changed":false}
+{"p":"(?<=ab)(?<!xab)c","o":0,"in":"abc xabc","r":"<\\0>","g":true,"str":false,"want":"ab<c> xabc","changed":true}
+{"p":"(?<=\\1)a","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid pattern in look-behind: /(?<=\\1)a/"}
+{"p":"(?<=a)*b","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"want":"aa<b>","changed":true}
+{"p":"(?=a)*b","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"want":"aa<b>","changed":true}
+{"p":"(?=a){2}b","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"want":"aab","changed":false}
+{"p":"(?=a)","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"<>a<>a","changed":true}
+{"p":"(?!a)","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"aa<>","changed":true}
+{"p":"(?<=a)","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"a<>a<>","changed":true}
+{"p":"a(?=b)(?=c)","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"want":"abc","changed":false}
+{"p":"(?=(?=a)a)a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<a>","changed":true}
+{"p":"(?!(?!a))a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<a>","changed":true}
+{"p":"(?<=(?<=a)b)c","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"want":"ab<c>","changed":true}
+{"p":"(?<=ß)a","o":1,"in":"ßa","r":"<\\0>","g":true,"str":false,"want":"ßa","changed":false}
+{"p":"(?<=ss)a","o":1,"in":"ßa","r":"<\\0>","g":true,"str":false,"want":"ßa","changed":false}
+{"p":"\\w+(?=:)","o":0,"in":"key:value","r":"<\\0>","g":true,"str":false,"want":"<key>:value","changed":true}
+{"p":"(?<!\\)\"","o":0,"in":"a\\\"b\"c","r":"<\\0>","g":true,"str":false,"err":"RegexpError: end pattern with unmatched parenthesis: /(?<!\\)\"/"}
+{"p":"\"(?:[^\"\\]|\\.)*\"","o":0,"in":"x \"a\\\"b\" y \"c\"","r":"<\\0>","g":true,"str":false,"err":"RegexpError: premature end of char-class: /\"(?:[^\"\\]|\\.)*\"/"}
+{"p":"(?<=foo)(?:bar|baz)","o":0,"in":"foobar foobaz xbar","r":"<\\0>","g":true,"str":false,"want":"foo<bar> foo<baz> xbar","changed":true}
+{"p":"(?>a+)b","o":0,"in":"aaab","r":"<\\0>","g":true,"str":false,"want":"<aaab>","changed":true}
+{"p":"(?>a+)a","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"aaa","changed":false}
+{"p":"(?>a|ab)c","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"want":"abc","changed":false}
+{"p":"(?>a|ab)(?:c|bd)","o":0,"in":"abd","r":"<\\0>","g":true,"str":false,"want":"<abd>","changed":true}
+{"p":"(?>(a+))b","o":0,"in":"aab","r":"[\\1]","g":true,"str":false,"want":"[aa]","changed":true}
+{"p":"(?>a*)*","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"<aa><>","changed":true}
+{"p":"(?>)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<>a<>","changed":true}
+{"p":"(?>(?>a))a","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"<aa>","changed":true}
+{"p":"(a(?>b|bc))d","o":0,"in":"abcd abd","r":"<\\0>","g":true,"str":false,"want":"abcd <abd>","changed":true}
+{"p":"(?>.*)b","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"want":"aab","changed":false}
+{"p":"(?>.*?)b","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"want":"aa<b>","changed":true}
+{"p":"(?>a?)a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"a","changed":false}
+{"p":"(\\()?a(?(1)\\))","o":0,"in":"(a) a (a","r":"<\\0>","g":true,"str":false,"want":"<(a)> <a> (<a>","changed":true}
+{"p":"(a)?(?(1)b|c)","o":0,"in":"ab c ac","r":"<\\0>","g":true,"str":false,"want":"<ab> <c> a<c>","changed":true}
+{"p":"(?<n>a)?(?(<n>)b|c)","o":0,"in":"ab c","r":"<\\0>","g":true,"str":false,"want":"<ab> <c>","changed":true}
+{"p":"(?<n>a)?(?('n')b|c)","o":0,"in":"ab c","r":"<\\0>","g":true,"str":false,"want":"<ab> <c>","changed":true}
+{"p":"(a)?(?(1)b)","o":0,"in":"ab c","r":"<\\0>","g":true,"str":false,"want":"<ab><> <>c<>","changed":true}
+{"p":"(?(1)a|b|c)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid backref number/name: /(?(1)a|b|c)/"}
+{"p":"(?(2)a)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: invalid backref number/name: /(?(2)a)/"}
+{"p":"(a)(?(1)b|c)d","o":0,"in":"abd","r":"<\\0>","g":true,"str":false,"want":"<abd>","changed":true}
+{"p":"a\\Kb","o":0,"in":"ab ab","r":"<\\0>","g":true,"str":false,"want":"a<b> a<b>","changed":true}
+{"p":"foo\\Kbar","o":0,"in":"foobar foobaz","r":"<\\0>","g":true,"str":false,"want":"foo<bar> foobaz","changed":true}
+{"p":"\\Ka","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"<a><a>","changed":true}
+{"p":"a\\K","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"a<>a","changed":true}
+{"p":"(?<=a)\\Kb","o":0,"in":"ab","r":"<\\0>","g":true,"str":false,"want":"a<b>","changed":true}
+{"p":"a(?~b)c","o":0,"in":"axyc abc","r":"<\\0>","g":true,"str":false,"want":"<axyc> abc","changed":true}
+{"p":"(?~bc)","o":0,"in":"abcd","r":"<\\0>","g":true,"str":false,"want":"<ab><cd><>","changed":true}
+{"p":"(?~abc)","o":0,"in":"xxabcxx","r":"<\\0>","g":true,"str":false,"want":"<xxab><cxx><>","changed":true}
+{"p":"/\\*(?~\\*/)\\*/","o":0,"in":"a /* b */ c /* d */","r":"<\\0>","g":true,"str":false,"want":"a </* b */> c </* d */>","changed":true}
+{"p":"(?~)","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"want":"abc<>","changed":true}
+{"p":"(?~a)b","o":0,"in":"xxb","r":"<\\0>","g":true,"str":false,"want":"<xxb>","changed":true}
+{"p":"(?<p>\\((?:[^()]|\\g<p>)*\\))","o":0,"in":"a(b(c)d)e (f)","r":"<\\0>","g":true,"str":false,"want":"a<(b(c)d)>e <(f)>","changed":true}
+{"p":"(?<p>\\((?:a|\\g<p>)\\))","o":0,"in":"((a)) (a) ((b))","r":"<\\0>","g":true,"str":false,"want":"<((a))> <(a)> ((b))","changed":true}
+{"p":"(\\d)\\g<1>","o":0,"in":"12 3","r":"<\\0>","g":true,"str":false,"want":"<12> 3","changed":true}
+{"p":"(?<d>\\d)\\g<d>","o":0,"in":"12 3","r":"<\\0>","g":true,"str":false,"want":"<12> 3","changed":true}
+{"p":"(?<a>x)\\g<a>y","o":0,"in":"xxy","r":"<\\0>","g":true,"str":false,"want":"<xxy>","changed":true}
+{"p":"\\g<0>","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: never ending recursion: /\\g<0>/"}
+{"p":"(?<a>\\g<a>)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: never ending recursion: /(?<a>\\g<a>)/"}
+{"p":"(?<a>\\g<b>)(?<b>\\g<a>)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: never ending recursion: /(?<a>\\g<b>)(?<b>\\g<a>)/"}
+{"p":"(a|b\\g<1>c)","o":0,"in":"bbacc","r":"<\\0>","g":true,"str":false,"want":"<bbacc>","changed":true}
+{"p":"\\g<x>","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: undefined name <x> reference: /\\g<x>/"}
+{"p":"(?<x>a)\\g<x>\\k<x>","o":0,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"<aaa>","changed":true}
+{"p":"(a)\\g<-1>","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"<aa>","changed":true}
+{"p":"(a)\\g<+1>(b)","o":0,"in":"abb","r":"<\\0>","g":true,"str":false,"want":"<abb>","changed":true}
+{"p":"\\A(?<a>|.|(?:(?<b>.)\\g<a>\\k<b+0>))\\z","o":0,"in":"abcba","r":"<\\0>","g":true,"str":false,"want":"<abcba>","changed":true}
+{"p":"abc","o":1,"in":"ABC abc","r":"<\\0>","g":true,"str":false,"want":"<ABC> <abc>","changed":true}
+{"p":"[a-c]+","o":1,"in":"ABCabc","r":"<\\0>","g":true,"str":false,"want":"<ABCabc>","changed":true}
+{"p":"[^a]","o":1,"in":"aA","r":"<\\0>","g":true,"str":false,"want":"aA","changed":false}
+{"p":"[^a-z]","o":1,"in":"aA1","r":"<\\0>","g":true,"str":false,"want":"aA<1>","changed":true}
+{"p":"\\p{Lower}","o":1,"in":"aA","r":"<\\0>","g":true,"str":false,"want":"<a><A>","changed":true}
+{"p":"\\p{Lu}","o":1,"in":"aA","r":"<\\0>","g":true,"str":false,"want":"<a><A>","changed":true}
+{"p":"ß","o":1,"in":"SS ss ß ẞ","r":"<\\0>","g":true,"str":false,"want":"<SS> <ss> <ß> <ẞ>","changed":true}
+{"p":"ss","o":1,"in":"SS ß ẞ","r":"<\\0>","g":true,"str":false,"want":"<SS> <ß> <ẞ>","changed":true}
+{"p":"s","o":1,"in":"ß S ſ","r":"<\\0>","g":true,"str":false,"want":"ß <S> <ſ>","changed":true}
+{"p":"s+","o":1,"in":"ßsS","r":"<\\0>","g":true,"str":false,"want":"ß<sS>","changed":true}
+{"p":"ß+","o":1,"in":"sssß","r":"<\\0>","g":true,"str":false,"want":"<ss>s<ß>","changed":true}
+{"p":"k","o":1,"in":"K K","r":"<\\0>","g":true,"str":false,"want":"<K> <K>","changed":true}
+{"p":"ǆ","o":1,"in":"Ǆ ǅ","r":"<\\0>","g":true,"str":false,"want":"<Ǆ> <ǅ>","changed":true}
+{"p":"σ","o":1,"in":"Σ ς","r":"<\\0>","g":true,"str":false,"want":"<Σ> <ς>","changed":true}
+{"p":"İ","o":1,"in":"i̇ İ i","r":"<\\0>","g":true,"str":false,"want":"<i̇> <İ> i","changed":true}
+{"p":"ﬁ","o":1,"in":"fi FI ﬁ","r":"<\\0>","g":true,"str":false,"want":"<fi> <FI> <ﬁ>","changed":true}
+{"p":"fi","o":1,"in":"ﬁ FI","r":"<\\0>","g":true,"str":false,"want":"<ﬁ> <FI>","changed":true}
+{"p":"straße","o":1,"in":"STRASSE","r":"<\\0>","g":true,"str":false,"want":"<STRASSE>","changed":true}
+{"p":"[ß]","o":1,"in":"ss ß","r":"<\\0>","g":true,"str":false,"want":"<ss> <ß>","changed":true}
+{"p":"a b","o":2,"in":"ab","r":"<\\0>","g":true,"str":false,"want":"<ab>","changed":true}
+{"p":"a b # c\n d","o":2,"in":"abd","r":"<\\0>","g":true,"str":false,"want":"<abd>","changed":true}
+{"p":"a\\ b","o":2,"in":"a b","r":"<\\0>","g":true,"str":false,"want":"<a b>","changed":true}
+{"p":"a[ ]b","o":2,"in":"a b","r":"<\\0>","g":true,"str":false,"want":"<a b>","changed":true}
+{"p":"a\\#b","o":2,"in":"a#b","r":"<\\0>","g":true,"str":false,"want":"<a#b>","changed":true}
+{"p":"a#b","o":2,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<a>","changed":true}
+{"p":"a +","o":2,"in":"aaa","r":"<\\0>","g":true,"str":false,"want":"<aaa>","changed":true}
+{"p":"a (?# c) b","o":2,"in":"ab","r":"<\\0>","g":true,"str":false,"want":"<ab>","changed":true}
+{"p":"a.b","o":5,"in":"a\nb","r":"<\\0>","g":true,"str":false,"want":"<a\nb>","changed":true}
+{"p":"A.B","o":7,"in":"a\nb","r":"<\\0>","g":true,"str":false,"want":"<a\nb>","changed":true}
+{"p":"(?-m:a.b)","o":4,"in":"a\nb","r":"<\\0>","g":true,"str":false,"want":"a\nb","changed":false}
+{"p":"(?-i)a","o":1,"in":"A","r":"<\\0>","g":true,"str":false,"want":"A","changed":false}
+{"p":"(?i)a|b","o":0,"in":"A B","r":"<\\0>","g":true,"str":false,"want":"<A> <B>","changed":true}
+{"p":"(a)|b","o":0,"in":"b","r":"[\\1]","g":true,"str":false,"want":"[]","changed":true}
+{"p":"a|","o":0,"in":"ba","r":"<\\0>","g":true,"str":false,"want":"<>b<a><>","changed":true}
+{"p":"|a","o":0,"in":"ba","r":"<\\0>","g":true,"str":false,"want":"<>b<>a<>","changed":true}
+{"p":"||","o":0,"in":"ba","r":"<\\0>","g":true,"str":false,"want":"<>b<>a<>","changed":true}
+{"p":"(|a)+","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"<>a<>a<>","changed":true}
+{"p":"(a|)+","o":0,"in":"aa","r":"<\\0>","g":true,"str":false,"want":"<aa><>","changed":true}
+{"p":"*a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: target of repeat operator is not specified: /*a/"}
+{"p":"+a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: target of repeat operator is not specified: /+a/"}
+{"p":"?a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: target of repeat operator is not specified: /?a/"}
+{"p":"a|*","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: target of repeat operator is not specified: /a|*/"}
+{"p":"(*)","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: target of repeat operator is not specified: /(*)/"}
+{"p":"^*","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<>a<>","changed":true}
+{"p":"\\b*","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<>a<>","changed":true}
+{"p":"\\A+","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<>a","changed":true}
+{"p":"(?=a)+","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<>a","changed":true}
+{"p":"$*a","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"<a>","changed":true}
+{"p":"a{2,1}","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: upper is smaller than lower in repeat range: /a{2,1}/"}
+{"p":"a{100001}","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"err":"RegexpError: too big number for repeat range: /a{100001}/"}
+{"p":"a{100000}","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"a","changed":false}
+{"p":"a{65536}","o":0,"in":"a","r":"<\\0>","g":true,"str":false,"want":"a","changed":false}
+{"p":"b","o":0,"in":"abc","r":"x\\0y","g":true,"str":false,"want":"axbyc","changed":true}
+{"p":"b","o":0,"in":"abc","r":"x\\&y","g":true,"str":false,"want":"axbyc","changed":true}
+{"p":"b","o":0,"in":"abc","r":"x\\`y","g":true,"str":false,"want":"axayc","changed":true}
+{"p":"b","o":0,"in":"abc","r":"x\\'y","g":true,"str":false,"want":"axcyc","changed":true}
+{"p":"b","o":0,"in":"abc","r":"x\\\\y","g":true,"str":false,"want":"ax\\yc","changed":true}
+{"p":"b","o":0,"in":"abc","r":"x\\y","g":true,"str":false,"want":"ax\\yc","changed":true}
+{"p":"b","o":0,"in":"abc","r":"x\\","g":true,"str":false,"want":"ax\\c","changed":true}
+{"p":"b","o":0,"in":"abc","r":"x\\q","g":true,"str":false,"want":"ax\\qc","changed":true}
+{"p":"b","o":0,"in":"abc","r":"x\\é","g":true,"str":false,"want":"ax\\éc","changed":true}
+{"p":"b","o":0,"in":"abc","r":"x\\k","g":true,"str":false,"want":"ax\\kc","changed":true}
+{"p":"b","o":0,"in":"abc","r":"x\\k<","g":true,"str":false,"err":"RuntimeError: invalid group name reference format"}
+{"p":"b","o":0,"in":"abc","r":"x\\k<n","g":true,"str":false,"err":"RuntimeError: invalid group name reference format"}
+{"p":"b","o":0,"in":"abc","r":"x\\k<>","g":true,"str":false,"err":"IndexError: undefined group name reference: "}
+{"p":"(b)","o":0,"in":"abc","r":"x\\1\\2y","g":true,"str":false,"want":"axbyc","changed":true}
+{"p":"(b)","o":0,"in":"abc","r":"x\\10y","g":true,"str":false,"want":"axb0yc","changed":true}
+{"p":"(b)(c)?","o":0,"in":"abc","r":"[\\2]","g":true,"str":false,"want":"a[c]","changed":true}
+{"p":"(?<n>b)","o":0,"in":"abc","r":"[\\k<n>]","g":true,"str":false,"want":"a[b]c","changed":true}
+{"p":"(?<n>b)","o":0,"in":"abc","r":"[\\k<m>]","g":true,"str":false,"err":"IndexError: undefined group name reference: m"}
+{"p":"(?<n>b)","o":0,"in":"abc","r":"[\\k<n]","g":true,"str":false,"err":"RuntimeError: invalid group name reference format"}
+{"p":"(?<n>b)","o":0,"in":"abc","r":"[\\k<1>]","g":true,"str":false,"err":"IndexError: undefined group name reference: 1"}
+{"p":"(?<n>b)","o":0,"in":"abc","r":"[\\1]","g":true,"str":false,"want":"a[]c","changed":true}
+{"p":"(?<n>b)(c)","o":0,"in":"abc","r":"[\\1\\2]","g":true,"str":false,"want":"a[]","changed":true}
+{"p":"(?<n>b)|(?<n>c)","o":0,"in":"abc","r":"[\\k<n>]","g":true,"str":false,"want":"a[b][c]","changed":true}
+{"p":"(b)","o":0,"in":"abc","r":"[\\k<1>]","g":true,"str":false,"err":"IndexError: undefined group name reference: 1"}
+{"p":"(b)","o":0,"in":"abc","r":"[\\k<n>]","g":true,"str":false,"err":"IndexError: undefined group name reference: n"}
+{"p":"x*","o":0,"in":"abc","r":"-","g":true,"str":false,"want":"-a-b-c-","changed":true}
+{"p":"x*","o":0,"in":"abc","r":"-","g":false,"str":false,"want":"-abc","changed":true}
+{"p":"b*","o":0,"in":"abc","r":"-","g":true,"str":false,"want":"-a--c-","changed":true}
+{"p":"b*","o":0,"in":"abc","r":"[\\0]","g":true,"str":false,"want":"[]a[b][]c[]","changed":true}
+{"p":"","o":0,"in":"abc","r":"-","g":true,"str":false,"want":"-a-b-c-","changed":true}
+{"p":"","o":0,"in":"aéc","r":"-","g":true,"str":false,"want":"-a-é-c-","changed":true}
+{"p":"","o":0,"in":"","r":"-","g":true,"str":false,"want":"-","changed":true}
+{"p":"$","o":0,"in":"abc","r":"!","g":true,"str":false,"want":"abc!","changed":true}
+{"p":"^","o":0,"in":"abc","r":"!","g":true,"str":false,"want":"!abc","changed":true}
+{"p":"^","o":0,"in":"a\nb","r":"!","g":true,"str":false,"want":"!a\n!b","changed":true}
+{"p":"a","o":0,"in":"aaa","r":"b","g":false,"str":false,"want":"baa","changed":true}
+{"p":"a","o":0,"in":"aaa","r":"b","g":true,"str":false,"want":"bbb","changed":true}
+{"p":"a|b","o":0,"in":"abab","r":"<\\0>","g":false,"str":false,"want":"<a>bab","changed":true}
+{"p":"é","o":0,"in":"éé","r":"<\\0>","g":true,"str":false,"want":"<é><é>","changed":true}
+{"p":"\\d","o":0,"in":"a1b2","r":"\\0\\0","g":true,"str":false,"want":"a11b22","changed":true}
+{"p":"(\\d)(\\d)","o":0,"in":"12 34","r":"\\2\\1","g":true,"str":false,"want":"21 43","changed":true}
+{"p":"(a)(b)(c)(d)(e)(f)(g)(h)(i)","o":0,"in":"abcdefghi","r":"\\9\\8\\7\\6\\5\\4\\3\\2\\1","g":true,"str":false,"want":"ihgfedcba","changed":true}
+{"p":"a","o":0,"in":"a","r":"","g":true,"str":false,"want":"","changed":true}
+{"p":"a","o":0,"in":"","r":"x","g":true,"str":false,"want":"","changed":false}
+{"p":"a","o":0,"in":"aaaa","r":"\\\\","g":true,"str":false,"want":"\\\\\\\\","changed":true}
+{"p":".","o":0,"in":"a","r":"\\0","g":true,"str":false,"want":"a","changed":true}
+{"p":".","o":0,"in":"ab","r":"\\\\0","g":true,"str":false,"want":"\\0\\0","changed":true}
+{"p":"a.c","o":0,"in":"xa.cx a.c","r":"X","g":true,"str":true,"want":"xXx X","changed":true}
+{"p":"a.c","o":0,"in":"abc","r":"X","g":true,"str":true,"want":"abc","changed":false}
+{"p":"a.c","o":0,"in":"a.c","r":"x\\0y","g":true,"str":true,"want":"xa.cy","changed":true}
+{"p":"a.c","o":0,"in":"a.c","r":"x\\1y","g":true,"str":true,"want":"xy","changed":true}
+{"p":"a.c","o":0,"in":"a.c","r":"x\\&y","g":true,"str":true,"want":"xa.cy","changed":true}
+{"p":"a.c","o":0,"in":"a.c","r":"x\\k<a>y","g":true,"str":true,"err":"IndexError: undefined group name reference: a"}
+{"p":"a.c","o":0,"in":"a.c","r":"x\\`y","g":true,"str":true,"want":"xy","changed":true}
+{"p":"a.c","o":0,"in":"a.c","r":"x\\'y","g":true,"str":true,"want":"xy","changed":true}
+{"p":"a.c","o":0,"in":"a.c a.c","r":"x","g":false,"str":true,"want":"x a.c","changed":true}
+{"p":"","o":0,"in":"abc","r":"-","g":true,"str":true,"want":"-a-b-c-","changed":true}
+{"p":"","o":0,"in":"abc","r":"-","g":false,"str":true,"want":"-abc","changed":true}
+{"p":"\\d","o":0,"in":"a\\d","r":"X","g":true,"str":true,"want":"aX","changed":true}
+{"p":"(a)","o":0,"in":"(a)","r":"[\\1]","g":true,"str":true,"want":"[]","changed":true}
+{"p":"é","o":0,"in":"caféé","r":"[\\0]","g":true,"str":true,"want":"caf[é][é]","changed":true}
+{"p":"aa","o":0,"in":"aaaaa","r":"b","g":true,"str":true,"want":"bba","changed":true}
+{"p":"é+","o":0,"in":"ééé","r":"<\\0>","g":true,"str":false,"want":"<ééé>","changed":true}
+{"p":".","o":0,"in":"é😀","r":"<\\0>","g":true,"str":false,"want":"<é><😀>","changed":true}
+{"p":"[^a]","o":0,"in":"é😀","r":"<\\0>","g":true,"str":false,"want":"<é><😀>","changed":true}
+{"p":"\\w","o":0,"in":"é","r":"<\\0>","g":true,"str":false,"want":"é","changed":false}
+{"p":"\\W","o":0,"in":"é😀","r":"<\\0>","g":true,"str":false,"want":"<é><😀>","changed":true}
+{"p":"\\p{L}+","o":0,"in":"héllo wörld 世界","r":"<\\0>","g":true,"str":false,"want":"<héllo> <wörld> <世界>","changed":true}
+{"p":"[[:alpha:]]+","o":0,"in":"héllo wörld 世界","r":"<\\0>","g":true,"str":false,"want":"<héllo> <wörld> <世界>","changed":true}
+{"p":"(?<=é)a","o":0,"in":"éa","r":"<\\0>","g":true,"str":false,"want":"é<a>","changed":true}
+{"p":"\\b\\w+\\b","o":0,"in":"héllo wörld","r":"<\\0>","g":true,"str":false,"want":"héllo wörld","changed":false}
+{"p":"(?u)\\b\\w+\\b","o":0,"in":"héllo wörld","r":"<\\0>","g":true,"str":false,"want":"<héllo> <wörld>","changed":true}
+{"p":"😀","o":0,"in":"a😀b😀","r":"<\\0>","g":true,"str":false,"want":"a<😀>b<😀>","changed":true}
+{"p":"😀+","o":0,"in":"😀😀","r":"<\\0>","g":true,"str":false,"want":"<😀😀>","changed":true}
+{"p":"[😀-😂]","o":0,"in":"😀😁😂😃","r":"<\\0>","g":true,"str":false,"want":"<😀><😁><😂>😃","changed":true}
+{"p":"ǆ","o":1,"in":"ǆ","r":"<\\0>","g":true,"str":false,"want":"<ǆ>","changed":true}
+{"p":"İ","o":1,"in":"i","r":"<\\0>","g":true,"str":false,"want":"i","changed":false}
+{"p":".","o":0,"in":"áb","r":"<\\0>","g":true,"str":false,"want":"<a><́><b>","changed":true}
+{"p":"\\Gfoo","o":0,"in":"foofoobar foo","r":"<\\0>","g":true,"str":false,"want":"<foo><foo>bar foo","changed":true}
+{"p":"\\G","o":0,"in":"abc","r":"<\\0>","g":true,"str":false,"want":"<>a<>b<>c<>","changed":true}
+{"p":"\\Ga*","o":0,"in":"aab","r":"<\\0>","g":true,"str":false,"want":"<aa><>b<>","changed":true}
+{"p":"^a","o":0,"in":"a\na","r":"<\\0>","g":true,"str":false,"want":"<a>\n<a>","changed":true}
+{"p":"a$","o":0,"in":"a\na","r":"<\\0>","g":true,"str":false,"want":"<a>\n<a>","changed":true}
+{"p":"(?<=^)a","o":0,"in":"a\na","r":"<\\0>","g":true,"str":false,"want":"<a>\n<a>","changed":true}
+{"p":"(?<=\\n)a","o":0,"in":"a\na","r":"<\\0>","g":true,"str":false,"want":"a\n<a>","changed":true}
+{"p":"\\Aa","o":0,"in":"a\na","r":"<\\0>","g":true,"str":false,"want":"<a>\na","changed":true}
+{"p":"a\\Z","o":0,"in":"a\na\n","r":"<\\0>","g":true,"str":false,"want":"a\n<a>\n","changed":true}
+{"p":"\\n$","o":0,"in":"a\n","r":"<\\0>","g":true,"str":false,"want":"a<\n>","changed":true}
+{"p":"$\\n","o":0,"in":"a\n","r":"<\\0>","g":true,"str":false,"want":"a<\n>","changed":true}
+{"p":"\\z","o":0,"in":"","r":"<\\0>","g":true,"str":false,"want":"<>","changed":true}
+{"p":"^","o":0,"in":"","r":"<\\0>","g":true,"str":false,"want":"<>","changed":true}
+{"p":"$","o":0,"in":"","r":"<\\0>","g":true,"str":false,"want":"<>","changed":true}
+{"p":"\\A\\z","o":0,"in":"","r":"<\\0>","g":true,"str":false,"want":"<>","changed":true}
+{"p":"^$","o":0,"in":"","r":"<\\0>","g":true,"str":false,"want":"<>","changed":true}
+{"p":"^$","o":0,"in":"\n","r":"<\\0>","g":true,"str":false,"want":"<>\n","changed":true}
