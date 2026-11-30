@@ -19,7 +19,7 @@ import (
 const (
 	appManagementProbe = ".homebrew-write-test"
 	defaultGroup       = "staff"
-	codesignPath       = "codesign"
+	appleSilicon       = "arm64"
 	chownPath          = "chown"
 	touchPath          = "touch"
 	rmPath             = "rm"
@@ -27,8 +27,6 @@ const (
 	groupWrite         = 0o020
 	otherWrite         = 0o002
 )
-
-var codesignFlags = []string{"--sign", "-", "--force", "--preserve-metadata=entitlements,requirements,flags,runtime"}
 
 func (r *runner) runner() sudo.Runner {
 	if r.c.Sudo != nil {
@@ -327,32 +325,62 @@ func (r *runner) changeDylibID(s step) error {
 		}
 	}
 	id := r.expand(s.ID)
+	stat, err := os.Stat(file)
+	if err != nil || !stat.Mode().IsRegular() {
+		return fmt.Errorf("%s: no such file", file)
+	}
+	if file, err = editedFile(file); err != nil {
+		return err
+	}
 	return r.ensureWritable(file, func() error {
-		data, err := os.ReadFile(file)
+		m, err := r.openMachO(file)
 		if err != nil {
 			return err
 		}
-		m, err := machoedit.Parse(data)
-		if err != nil {
-			return fmt.Errorf("%s: %w", file, err)
-		}
-		if err := m.ChangeID(id); err != nil {
-			return fmt.Errorf("%s: %w", file, err)
-		}
-		fi, err := os.Stat(file)
-		if err != nil {
+		if err := m.ChangeID(id, machoedit.Options{Strict: true}); err != nil {
 			return err
 		}
-		if err := r.overwrite(file, m.Bytes(), fi.Mode().Perm()); err != nil {
+		if err := r.rewriteInPlace(file, m.Bytes()); err != nil {
 			return err
 		}
-		if r.c.GOARCH == "arm64" {
-			if err := r.runCommand(codesignPath, append(slices.Clone(codesignFlags), file)...); err != nil {
-				return fmt.Errorf("%s: signing failed!", file) //nolint:staticcheck // ruby-macho's message, shown to the user
-			}
+		if r.c.GOARCH != appleSilicon {
+			return nil
 		}
-		return nil
+		if m, err = r.openMachO(file); err != nil {
+			return err
+		}
+		if err := m.Codesign(); err != nil {
+			return err
+		}
+		return r.rewriteInPlace(file, m.Bytes())
 	})
+}
+
+func editedFile(path string) (string, error) {
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		return filepath.EvalSymlinks(path)
+	}
+	return path, nil
+}
+
+func (r *runner) openMachO(file string) (*machoedit.File, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	return machoedit.Parse(file, data)
+}
+
+func (r *runner) rewriteInPlace(abs string, data []byte) error {
+	if rel, ok := r.within(abs); ok {
+		return r.c.Root.Rewrite(rel, data)
+	}
+	f, err := os.OpenFile(abs, os.O_WRONLY|os.O_TRUNC, 0) //fsx:allow brew's File.binwrite of a path the step named
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	return errors.Join(err, f.Close())
 }
 
 func (r *runner) ensureWritable(file string, do func() error) (err error) {

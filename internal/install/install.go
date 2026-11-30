@@ -467,7 +467,18 @@ func (in *Installer) relocate(it Item, staged string, r *cellar.Receipt) error {
 		}
 		sign = relocate.Codesign
 	}
-	return sign(in.Root, staged, modified)
+	return in.reportSigning(sign(in.Root, staged, modified))
+}
+
+func (in *Installer) reportSigning(err error) error {
+	var failures relocate.SignFailures
+	if !errors.As(err, &failures) {
+		return err
+	}
+	for _, f := range failures {
+		in.logf("Error: %s", f)
+	}
+	return nil
 }
 
 // sentence: "a", "a and b", "a, b and c".

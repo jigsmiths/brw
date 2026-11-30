@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jigsmiths/brw/internal/machoedit"
 	"github.com/jigsmiths/brw/internal/sudo"
 )
 
@@ -447,20 +448,20 @@ func TestConfigureGlibcRuntimeInstallsLocalesAndLinksTheSystemFiles(t *testing.T
 func TestChangeDylibIDEditsTheIDAndSignsOnAppleSilicon(t *testing.T) {
 	f := newSudoFixture(t)
 	f.ctx.GOARCH = "arm64"
-	lib := filepath.Join(f.dir, "libx.dylib")
-	if err := os.WriteFile(lib, tinyDylib("/old/libx.dylib"), 0o444); err != nil {
+	lib := fixtureAs(t, f.dir, "x86_64_le64", 0o444)
+	f.mustRun(fmt.Sprintf(`[{"type":"change_dylib_id","source":%s,"id":"{{HOMEBREW_PREFIX}}/lib/libx.dylib"}]`, f.spec(lib)))
+	m, err := machoedit.Parse(lib, []byte(f.slurp(lib)))
+	if err != nil {
 		t.Fatal(err)
 	}
-	f.mustRun(fmt.Sprintf(`[{"type":"change_dylib_id","source":%s,"id":"{{HOMEBREW_PREFIX}}/lib/libx.dylib"}]`, f.spec(lib)))
-	if got := f.slurp(lib); !strings.Contains(got, f.prefix+"/lib/libx.dylib") {
-		t.Errorf("the id was not changed")
+	if id, _ := m.DylibID(); id != f.prefix+"/lib/libx.dylib" {
+		t.Errorf("id = %q", id)
 	}
 	if fi, _ := os.Stat(lib); fi.Mode().Perm() != 0o444 {
 		t.Errorf("mode = %v, want the read-only mode restored", fi.Mode())
 	}
-	c := f.only()
-	if c.Exe != "codesign" || !slices.Equal(c.Args, []string{"--sign", "-", "--force", "--preserve-metadata=entitlements,requirements,flags,runtime", lib}) {
-		t.Errorf("runner got %v", c)
+	if len(f.stub.cmds) != 0 {
+		t.Errorf("ran %v", f.stub.cmds)
 	}
 }
 

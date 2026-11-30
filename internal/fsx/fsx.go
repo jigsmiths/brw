@@ -541,7 +541,7 @@ func (r *Root) Rename(oldname, newname string) error {
 // Replace rewrites an existing regular file in staging in place, so hard links
 // see the change. It is the only call that overwrites and it refuses paths
 // outside Staging. It is not atomic: a keg that fails halfway is discarded.
-func (r *Root) Replace(name string, data []byte) (err error) {
+func (r *Root) Replace(name string, data []byte) error {
 	rel, err := r.rel(name)
 	if err != nil {
 		return err
@@ -549,6 +549,19 @@ func (r *Root) Replace(name string, data []byte) (err error) {
 	if !strings.HasPrefix(rel, Staging+string(filepath.Separator)) {
 		return fmt.Errorf("%s: not in the staging area", rel)
 	}
+	return r.rewrite("replace", rel, data)
+}
+
+// Like Replace it keeps the inode and so the hard links.
+func (r *Root) Rewrite(name string, data []byte) error {
+	rel, err := r.rel(name)
+	if err != nil {
+		return err
+	}
+	return r.rewrite("rewrite", rel, data)
+}
+
+func (r *Root) rewrite(verb, rel string, data []byte) (err error) {
 	fi, err := r.root.Lstat(rel)
 	if err != nil {
 		return err
@@ -557,7 +570,7 @@ func (r *Root) Replace(name string, data []byte) (err error) {
 		return fmt.Errorf("%s: not a regular file", rel)
 	}
 	if r.dry {
-		return r.log("replace %s", rel)
+		return r.log("%s %s", verb, rel)
 	}
 	if perm := fi.Mode().Perm(); perm&0o200 == 0 {
 		if err := r.root.Chmod(rel, perm|0o200); err != nil {
@@ -579,7 +592,7 @@ func (r *Root) Replace(name string, data []byte) (err error) {
 	if err != nil {
 		return err
 	}
-	return r.log("replace %s", rel)
+	return r.log("%s %s", verb, rel)
 }
 
 // Remove refuses the root itself.
