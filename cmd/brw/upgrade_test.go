@@ -610,6 +610,33 @@ func TestUpgradeNamesTheCasksThatFailed(t *testing.T) {
 	}
 }
 
+func TestUpgradeReportsAFailedFetchAfterTheProgressLines(t *testing.T) {
+	t.Setenv("HOMEBREW_NO_AUTOREMOVE", "1")
+	t.Setenv("HOMEBREW_NO_ENV_HINTS", "1")
+	s := newStore(t)
+	s.appCask("app")
+	s.appCask("zed")
+	s.casks[1]["artifacts"] = []any{map[string]any{"app": []any{"App.app", map[string]any{"target": "Zed.app"}}}}
+	e, prefix := s.env()
+	if out, err := runCmd(t, e, "install", "-prefix", prefix, "--appdir", t.TempDir(), "app", "zed"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	makeCaskOutdated(t, prefix, "app")
+	makeCaskOutdated(t, prefix, "zed")
+	s.casks[0]["url"] = "http://127.0.0.1:1/App-1.0.tar.gz"
+	e, _ = s.env()
+	var terminal bytes.Buffer
+	e.out, e.err, e.tty = &terminal, &terminal, true
+	if err := run(e, "upgrade", []string{"-prefix", prefix}); err == nil {
+		t.Fatal("upgrade succeeded without app's download")
+	}
+	out := terminal.String()
+	failure := strings.Index(out, "Error: download failed on cask 'app'")
+	if failure < 0 || failure < strings.LastIndex(out, "\x1b[") {
+		t.Errorf("the failure should follow the progress lines, not sit between their redraws:\n%q", out)
+	}
+}
+
 func TestUpgradeListsEveryUpgradeBeforeFetchingAny(t *testing.T) {
 	t.Setenv("HOMEBREW_NO_ENV_HINTS", "1")
 	_, e, prefix, _ := installedCasks(t, "app")
