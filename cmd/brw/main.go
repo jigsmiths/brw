@@ -184,6 +184,13 @@ func userConfigHome() string {
 }
 
 func run(e *env, cmd string, args []string) error {
+	if err := runCommand(e, cmd, args); !errors.Is(err, errHelpShown) {
+		return err
+	}
+	return nil
+}
+
+func runCommand(e *env, cmd string, args []string) error {
 	e.warned = &warnings{}
 	cmd = resolveAlias(cmd)
 	if !validCommandName(cmd) {
@@ -196,7 +203,9 @@ func run(e *env, cmd string, args []string) error {
 		return err
 	}
 	switch cmd {
-	case "help", "--help", "-h":
+	case "help":
+		return helpCommand(e, args)
+	case "--help", "-h":
 		_, err := fmt.Fprintln(e.out, usage)
 		return err
 	case "list":
@@ -248,6 +257,11 @@ func run(e *env, cmd string, args []string) error {
 	case "untap":
 		return untapCommand(e, args)
 	case "tag":
+		if helpRequested(args) {
+			text, _ := helpFor(cmd)
+			_, err := fmt.Fprint(e.out, text)
+			return err
+		}
 		tag, err := platform.Tag(e.host)
 		if err != nil {
 			return err

@@ -1,0 +1,22 @@
+Usage: brw link, ln [options] installed_formula|installed_cask [...]
+
+Symlink all of formula's installed files or cask's binaries, manpages and
+shell completions into brw's prefix. This is done automatically when you
+install formulae and casks but can be useful for manual installations.
+
+      --overwrite                  Delete files that already exist in the prefix
+                                   while linking.
+  -n, --dry-run                    List files which would be linked or deleted
+                                   by brw link --overwrite without actually
+                                   linking or deleting any files.
+  -f, --force                      Allow keg-only formulae to be linked. When
+                                   linking casks, overwrite existing symlinks
+                                   originally from the same cask.
+      --HEAD                       Link the HEAD version of the formula if it is
+                                   installed.
+      --formula, --formulae        Treat all named arguments as formulae.
+      --cask, --casks              Treat all named arguments as casks.
+  -d, --debug                      Display any debugging information.
+  -q, --quiet                      Make some output more quiet.
+  -v, --verbose                    Make some output more verbose.
+  -h, --help                       Show this message.

@@ -1,0 +1,48 @@
+Usage: brw services [subcommand]
+
+Manage background services with macOS' launchctl(1) daemon manager or Linux's
+systemctl(1) service manager.
+
+If sudo is passed, operate on /Library/LaunchDaemons or
+/usr/lib/systemd/system (started at boot). Otherwise, operate on
+~/Library/LaunchAgents or ~/.config/systemd/user (started at login).
+
+Services started with sudo will run as root unless configured otherwise.
+Running brw with sudo also trusts the brw prefix owner to run
+arbitrary code as root: they can modify brw itself and the code it loads.
+Only use sudo if you trust the prefix owner and the service software.
+
+Environment variables can be added or overridden for a service by creating
+$HOMEBREW_USER_CONFIG_HOME/services/formula.env (defaults to
+~/.homebrew/services/formula.env). The file uses KEY=value format, one per
+line; lines starting with # are comments. Changes take effect on the next
+brw services restart and persist across upgrades.
+
+Subcommands:
+  stop:
+    Stop the service formula immediately and unregister it from launching at
+login (or boot),
+  start:
+    Start the service formula immediately and register it to launch at login
+(or boot).
+  run:
+    Run the service formula without registering to launch at login (or boot).
+  restart:
+    Stop (if necessary) and start the service formula immediately and register
+it to launch at login (or boot).
+  list:
+    List information about all managed services for the current user (or root).
+  kill:
+    Stop the service formula immediately but keep it registered to launch at
+login (or boot).
+  info:
+    List all managed services for the current user (or root).
+  cleanup:
+    Remove all unused services.
+
+  -d, --debug                      Display any debugging information.
+  -q, --quiet                      Make some output more quiet.
+  -v, --verbose                    Make some output more verbose.
+  -h, --help                       Show this message.
+      --sudo-service-user          When run as root on macOS, run the service(s)
+                                   as this user.

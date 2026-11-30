@@ -1,0 +1,10 @@
+Usage: brw untap [--force] tap [...]
+
+Remove a tapped formula repository.
+
+  -f, --force                      Uninstall all formulae and casks from this
+                                   tap with --force before untapping.
+  -d, --debug                      Display any debugging information.
+  -q, --quiet                      Make some output more quiet.
+  -v, --verbose                    Make some output more verbose.
+  -h, --help                       Show this message.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jigsmiths/brw/internal/opts"
@@ -19,6 +20,13 @@ func newFlagSet(e *env, name string) *flagSet {
 
 func parse(fs *flagSet, args []string) ([]string, error) {
 	pos, err := fs.Parse(args)
+	if errors.Is(err, opts.ErrHelp) {
+		text, _ := helpFor(fs.name)
+		if _, werr := fmt.Fprint(fs.e.out, text); werr != nil {
+			return nil, werr
+		}
+		return nil, errHelpShown
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,11 @@
+Usage: brw unpin [--formula] [--cask] installed_formula|installed_cask [...]
+
+Unpin the specified package, allowing it to be upgraded by brw upgrade
+formula or cask. See also pin.
+
+      --formula, --formulae        Treat all named arguments as formulae.
+      --cask, --casks              Treat all named arguments as casks.
+  -d, --debug                      Display any debugging information.
+  -q, --quiet                      Make some output more quiet.
+  -v, --verbose                    Make some output more verbose.
+  -h, --help                       Show this message.

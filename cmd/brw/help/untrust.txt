@@ -1,0 +1,14 @@
+Usage: brw untrust [options] [target ...]
+
+Stop trusting non-official tap formulae, casks or commands. Trusted entries are
+stored in ${XDG_CONFIG_HOME}/homebrew/trust.json if $XDG_CONFIG_HOME is set
+or ~/.homebrew/trust.json otherwise.
+
+      --tap                        Untrust the named tap.
+      --formula, --formulae        Untrust the named formula.
+      --cask, --casks              Untrust the named cask.
+      --command, --commands        Untrust the named external command.
+  -d, --debug                      Display any debugging information.
+  -q, --quiet                      Make some output more quiet.
+  -v, --verbose                    Make some output more verbose.
+  -h, --help                       Show this message.

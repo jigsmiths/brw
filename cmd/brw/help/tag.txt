@@ -1,0 +1,5 @@
+Usage: brw tag
+
+Print the bottle tag for this machine.
+
+  -h, --help                       Show this message.

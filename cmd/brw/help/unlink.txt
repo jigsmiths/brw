@@ -1,0 +1,14 @@
+Usage: brw unlink [options] installed_formula|installed_cask [...]
+
+Remove symlinks for formula or cask from brw's prefix. This can be
+useful for temporarily disabling a formula: brw unlink formula &&
+commands && brw link formula
+
+  -n, --dry-run                    List files which would be unlinked without
+                                   actually unlinking or deleting any files.
+      --formula, --formulae        Treat all named arguments as formulae.
+      --cask, --casks              Treat all named arguments as casks.
+  -d, --debug                      Display any debugging information.
+  -q, --quiet                      Make some output more quiet.
+  -v, --verbose                    Make some output more verbose.
+  -h, --help                       Show this message.
