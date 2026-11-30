@@ -2,12 +2,12 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"strings"
 
 	"github.com/jigsmiths/brw/internal/caskroom"
 	"github.com/jigsmiths/brw/internal/cellar"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 func list(e *env, args []string) error {
@@ -94,7 +94,7 @@ func (e *env) listCasks(prefix string, versions, heading bool) (string, error) {
 		return "", err
 	}
 	if len(broken) > 0 {
-		_, _ = fmt.Fprintf(e.err, "brw: warning: broken Caskroom symlinks: %s\n", strings.Join(broken, ", "))
+		ui.Warningf(e.err, "broken Caskroom symlinks: %s", strings.Join(broken, ", "))
 	}
 	if len(names) > 0 && heading {
 		return "==> Casks\n" + lines(names), nil

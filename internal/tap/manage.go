@@ -18,6 +18,7 @@ import (
 
 	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/trust"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 const (
@@ -128,7 +129,7 @@ func references(env string, warn io.Writer) []string {
 		}
 		name, err := ParseName(ref)
 		if err != nil {
-			_, _ = fmt.Fprintf(warn, "brw: warning: Invalid tap name in `$%s`: %s\n", env, ref)
+			ui.Warningf(warn, "Invalid tap name in `$%s`: %s", env, ref)
 			continue
 		}
 		out = append(out, name)
@@ -322,7 +323,7 @@ func linkAll(root *fsx.Root, d linkDirs, warn io.Writer) error {
 		}
 	}
 	if len(conflicts) > 0 {
-		_, _ = fmt.Fprintf(warn, "brw: warning: could not link:\n  %s\nDelete these paths and tap again.\n", strings.Join(conflicts, "\n  "))
+		ui.Warningf(warn, "could not link:\n  %s\nDelete these paths and tap again.", strings.Join(conflicts, "\n  "))
 	}
 	return nil
 }

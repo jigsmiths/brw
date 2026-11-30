@@ -19,6 +19,7 @@ import (
 	"github.com/jigsmiths/brw/internal/link"
 	"github.com/jigsmiths/brw/internal/outdated"
 	"github.com/jigsmiths/brw/internal/racks"
+	"github.com/jigsmiths/brw/internal/ui"
 	"github.com/jigsmiths/brw/internal/version"
 )
 
@@ -238,10 +239,10 @@ func resolveFormulae(e *env, prefix, journal string, dryRun, fetchHead bool, nam
 			case i < 0:
 				f, group, _ := outdated.Formula(idx, rack, finder.Installed(rack))
 				if def := cellar.Prefix(prefix).DefaultKeg(group); f.Versions.Head != "" && def.Receipt.IsHeadBuild() {
-					_, _ = fmt.Fprintf(e.err, "brw: warning: %s %s already installed\n", f.FullName, def.Version)
+					ui.Warningf(e.err, "%s %s already installed", f.FullName, def.Version)
 					continue
 				}
-				_, _ = fmt.Fprintf(e.err, "brw: warning: %s %s already installed\n", rack, pkgVersionOf(f.Versions.Stable, f.Revision))
+				ui.Warningf(e.err, "%s %s already installed", rack, pkgVersionOf(f.Versions.Stable, f.Revision))
 			case stale[i].Pinned:
 				pinned = append(pinned, stale[i])
 			default:
@@ -280,14 +281,14 @@ func resolveFormulae(e *env, prefix, journal string, dryRun, fetchHead bool, nam
 
 func applyPlan(e *env, prefix, journal, downloads string, dryRun bool, what string, plan *install.Plan, planErrs, failures []error, builds func(*install.Installer), onDone func(name string)) error {
 	for _, err := range planErrs {
-		_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+		ui.Error(e.err, err)
 	}
 	if len(planErrs) > 0 {
 		failures = append(failures, fmt.Errorf("%d formulae cannot be %s", len(planErrs), what))
 	}
 	for _, it := range plan.Items {
 		for _, w := range it.Warnings {
-			_, _ = fmt.Fprintln(e.err, "brw: warning:", w)
+			ui.Warningf(e.err, "%s", w)
 		}
 	}
 	if len(plan.Items) == 0 {
@@ -372,7 +373,7 @@ func cleanAfterUpgrade(e *env, root *fsx.Root, prefix string, it install.Item) {
 		Now: time.Now, Out: &out, Warn: e.err, LocksHeld: true, // the installer still holds them
 	}
 	if err := c.OldKegs([]string{it.Formula.Name}); err != nil {
-		_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+		ui.Error(e.err, err)
 	}
 	if out.Len() > 0 {
 		_, _ = fmt.Fprintf(e.out, "==> Running `brw cleanup %s`...\n%s", it.Formula.Name, out.String())

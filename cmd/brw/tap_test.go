@@ -137,7 +137,7 @@ func TestCasksOfAnUntrustedTapAreSkipped(t *testing.T) {
 	if _, err := runCmd(t, e, "install", "-prefix", prefix, "--appdir", t.TempDir(), "app"); err == nil {
 		t.Error("installed a cask from an untrusted tap by its bare token")
 	}
-	if !strings.Contains(stderr.String(), "brw: warning: Skipping jigsmiths/tap because it is not trusted. Run `brw trust jigsmiths/tap` to trust it.\n") {
+	if !strings.Contains(stderr.String(), "Warning: Skipping jigsmiths/tap because it is not trusted. Run `brw trust jigsmiths/tap` to trust it.\n") {
 		t.Errorf("stderr = %q", stderr)
 	}
 
@@ -250,7 +250,7 @@ func TestUpdateWarnsAboutATapItCannotPull(t *testing.T) {
 	if _, err := runCmd(t, e, "update", "-prefix", prefix); err != nil {
 		t.Errorf("update should carry on past a tap: %v", err)
 	}
-	if !strings.Contains(stderr.String(), "brw: warning: could not update jigsmiths/tap:") {
+	if !strings.Contains(stderr.String(), "Warning: could not update jigsmiths/tap:") {
 		t.Errorf("stderr = %q", stderr)
 	}
 }
@@ -310,7 +310,7 @@ func TestUpdateWarnsOnceAboutARejectedGitHubToken(t *testing.T) {
 	if _, err := runCmd(t, e, "update", "-prefix", prefix); err != nil {
 		t.Fatal(err)
 	}
-	want := "brw: warning: GitHub rejected HOMEBREW_GITHUB_API_TOKEN; checking taps without it\n"
+	want := "Warning: GitHub rejected HOMEBREW_GITHUB_API_TOKEN; checking taps without it\n"
 	if w := e.err.(*bytes.Buffer).String(); w != want {
 		t.Errorf("stderr = %q, want %q", w, want)
 	}

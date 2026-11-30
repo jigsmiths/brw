@@ -262,7 +262,7 @@ func TestUninstallSkipsAPinnedFormulaWithoutFailing(t *testing.T) {
 	if !f.exists("Cellar/jq/1.0") || !f.exists("bin/jq") {
 		t.Error("a pinned keg was removed")
 	}
-	if got := f.warn.String(); got != "brw: jq is pinned. You must unpin it to uninstall.\n" {
+	if got := f.warn.String(); got != "Error: jq is pinned. You must unpin it to uninstall.\n" {
 		t.Errorf("warning = %q", got)
 	}
 	if err := f.run(Options{Force: true}, "jq"); err != nil {
@@ -369,9 +369,9 @@ func TestUninstallListsConfigurationFilesItLeaves(t *testing.T) {
 		t.Fatal(err)
 	}
 	etc := func(p string) string { return filepath.Join(f.dir, "etc", p) }
-	want := "brw: warning: The following rustup configuration files have not been removed!\nIf desired, remove them manually with `rm -rf`:\n  " +
+	want := "Warning: The following rustup configuration files have not been removed!\nIf desired, remove them manually with `rm -rf`:\n  " +
 		etc("rustup") + "\n  " + etc("rustup/settings.toml") + "\n" +
-		"brw: warning: The following may be rustup configuration files and have not been removed!\nIf desired, remove them manually with `rm -rf`:\n  " +
+		"Warning: The following may be rustup configuration files and have not been removed!\nIf desired, remove them manually with `rm -rf`:\n  " +
 		etc("rustup-extra.conf") + "\n  " + etc("rustup.d") + "\n"
 	if f.warn.String() != want {
 		t.Errorf("warnings =\n%s\nwant\n%s", f.warn.String(), want)

@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 type Host interface {
@@ -570,9 +572,15 @@ func (b *builder) call(in *interp, s *scope, c *callN, args []value, kw *hash) (
 		b.fileUtil(c.name, args)
 	case c.name == "ohai" || c.name == "opoo" || c.name == "puts":
 		if b.env.Out != nil {
-			lead := map[string]string{"ohai": "==> ", "opoo": "Warning: "}[c.name]
 			for _, a := range args {
-				_, _ = fmt.Fprintf(b.env.Out, "%s%s\n", lead, str(a))
+				switch c.name {
+				case "opoo":
+					ui.Warningf(b.env.Out, "%s", str(a))
+				case "ohai":
+					_, _ = fmt.Fprintf(b.env.Out, "==> %s\n", str(a))
+				default:
+					_, _ = fmt.Fprintf(b.env.Out, "%s\n", str(a))
+				}
 			}
 		}
 	case c.name == "odebug":

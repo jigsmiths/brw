@@ -45,7 +45,7 @@ func TestPin(t *testing.T) {
 		t.Errorf("record -> %q", got)
 	}
 	out, err = runCmd(t, e, "pin", "-prefix", prefix, "app")
-	if err != nil || out != "" || stderr(e) != "brw: warning: app already pinned\n" {
+	if err != nil || out != "" || stderr(e) != "Warning: app already pinned\n" {
 		t.Errorf("pin again: %q, %v, stderr %q", out, err, stderr(e))
 	}
 }
@@ -125,7 +125,7 @@ func TestUnpin(t *testing.T) {
 		t.Error("the record and its empty directory should be gone, var/homebrew should not")
 	}
 	out, err = runCmd(t, e, "unpin", "-prefix", prefix, "app")
-	if err != nil || out != "" || stderr(e) != "brw: warning: app not pinned\n" {
+	if err != nil || out != "" || stderr(e) != "Warning: app not pinned\n" {
 		t.Errorf("unpin again: %q, %v, stderr %q", out, err, stderr(e))
 	}
 }
@@ -135,7 +135,7 @@ func TestUnpinNotInstalledIsNotAFailure(t *testing.T) {
 	if _, err := runCmd(t, e, "unpin", "-prefix", prefix, "other"); err != nil {
 		t.Errorf("brew does not fail here either: %v", err)
 	}
-	if got := stderr(e); got != "brw: other not installed\n" {
+	if got := stderr(e); got != "Error: other not installed\n" {
 		t.Errorf("stderr = %q", got)
 	}
 	if _, err := runCmd(t, e, "unpin", "-prefix", prefix, "nosuch"); err == nil {

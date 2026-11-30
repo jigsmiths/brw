@@ -586,7 +586,7 @@ func (r *runner) profile(raw []json.RawMessage, ph phase, home, payloadPath, tmp
 			readable = append(readable, p)
 		}
 	}
-	sb.DenyReadHome(realHome, readable, func(m string) { r.logf("Warning: %s", m) })
+	sb.DenyReadHome(realHome, readable, func(m string) { r.warnf("%s", m) })
 	if !network {
 		sb.DenyAllNetwork()
 	}

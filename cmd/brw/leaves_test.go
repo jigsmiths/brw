@@ -62,7 +62,7 @@ func TestCommandsWarnAboutAnUnreadableReceiptAndCarryOn(t *testing.T) {
 		if _, err := runCmd(t, e, cmd, "-prefix", prefix); err != nil && strings.Contains(err.Error(), "age 1.0") {
 			t.Errorf("%s failed on the bad receipt: %v", cmd, err)
 		}
-		if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, "brw: warning: age 1.0:") {
+		if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, "Warning: age 1.0:") {
 			t.Errorf("%s stderr = %q, want a warning about age 1.0", cmd, w)
 		}
 	}

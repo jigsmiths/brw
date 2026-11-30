@@ -468,6 +468,34 @@ __END__
 	}
 }
 
+func TestOpooFollowsBrewColour(t *testing.T) {
+	asBrewHost(t, "brewuser")
+	t.Setenv("HOMEBREW_NO_COLOR", "")
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("HOMEBREW_COLOR", "1")
+	src := `class Tool < Formula
+  url "https://example.com/tool-1.0.tar.gz"
+  sha256 "aa"
+
+  def post_install
+    opoo "careful"
+  end
+end
+`
+	f, err := LoadFormula([]byte(src), "tool", "arm64_golden_gate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	env := &InstallEnv{Host: &dirHost{t: t}, Prefix: t.TempDir(), Buildpath: t.TempDir(), Out: &out}
+	if err := f.PostInstall(env); err != nil {
+		t.Fatal(err)
+	}
+	if want := "\x1b[33mWarning:\x1b[0m careful\n"; out.String() != want {
+		t.Errorf("output = %q, want %q", out.String(), want)
+	}
+}
+
 func TestPostInstallRunsTheFormulasMethod(t *testing.T) {
 	asBrewHost(t, "brewuser")
 	src := `class Tool < Formula

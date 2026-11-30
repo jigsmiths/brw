@@ -371,7 +371,7 @@ func (in *Installer) build(ctx context.Context, it Item, fetched buildSource) (r
 	if runtime.GOOS == "darwin" {
 		fixed, err := relocate.FixLinkage(in.Root, keg, relocate.Linkage{
 			Prefix: in.Prefix, BuildDirs: []string{envVars["TMPDIR"], top}, PreserveRpath: src.Formula.PreserveRpath(),
-			Warn: func(s string) { in.logf("Warning: %s", s) },
+			Warn: func(s string) { in.warnf("%s", s) },
 		})
 		if err != nil {
 			return Result{}, err

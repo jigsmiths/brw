@@ -262,7 +262,7 @@ func TestInstallFormulaAndCaskTogether(t *testing.T) {
 	if err != nil || strings.Contains(out, "Installing") {
 		t.Errorf("second install: %q, %v", out, err)
 	}
-	if w := e.err.(*bytes.Buffer).String(); w != "brw: warning: Not upgrading app, the latest version is already installed\n" {
+	if w := e.err.(*bytes.Buffer).String(); w != "Warning: Not upgrading app, the latest version is already installed\n" {
 		t.Errorf("stderr = %q", w)
 	}
 }
@@ -325,7 +325,7 @@ func TestInstallNamesThatAreNeither(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "1 of 2 names are neither a formula nor a cask") {
 		t.Errorf("err = %v", err)
 	}
-	if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, `brw: no available formula or cask with the name "nosuchthing"`) {
+	if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, `Error: no available formula or cask with the name "nosuchthing"`) {
 		t.Errorf("stderr = %q", w)
 	}
 	if !exists(t, prefix, "Cellar/jq/1.0") {

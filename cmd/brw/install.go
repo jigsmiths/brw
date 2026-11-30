@@ -25,6 +25,7 @@ import (
 	"github.com/jigsmiths/brw/internal/rb"
 	"github.com/jigsmiths/brw/internal/tap"
 	"github.com/jigsmiths/brw/internal/trust"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 func installCommand(e *env, args []string) error {
@@ -137,7 +138,7 @@ func (e *env) resolve(ctx context.Context, prefix string, names []string, formul
 			if tapName, token, ok := tap.Split(name); ok && !strings.HasPrefix(tapName, "homebrew/") {
 				c, err := e.tapCask(ctx, prefix, tapName, token)
 				if err != nil {
-					_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+					ui.Error(e.err, err)
 					unknown++
 					continue
 				}
@@ -157,7 +158,7 @@ func (e *env) resolve(ctx context.Context, prefix string, names []string, formul
 		case caskOnly:
 			kind = "cask"
 		}
-		_, _ = fmt.Fprintf(e.err, "brw: no available %s with the name %q\n", kind, name)
+		ui.Errorf(e.err, "no available %s with the name %q", kind, name)
 		unknown++
 	}
 	if unknown > 0 {
@@ -229,7 +230,7 @@ func (e *env) trustNamed(ctx context.Context, prefix string, names []string, for
 		}
 		t, err := e.ensureTap(ctx, prefix, tapName)
 		if err != nil {
-			_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+			ui.Error(e.err, err)
 			failed = append(failed, name)
 			continue
 		}
@@ -321,22 +322,22 @@ func installFormulae(e *env, prefix, journal string, dryRun, head bool, r resolv
 	}
 	plan, planErrs := planner.PlanEach(names)
 	for _, err := range planErrs {
-		_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
+		ui.Error(e.err, err)
 	}
 	var failures []error
 	if len(planErrs) > 0 {
 		failures = append(failures, fmt.Errorf("%d formulae cannot be installed", len(planErrs)))
 	}
 	for _, name := range plan.AlreadyInstalled {
-		_, _ = fmt.Fprintf(e.err, "brw: warning: %s is already installed\n", name)
+		ui.Warningf(e.err, "%s is already installed", name)
 	}
 	for _, nameVersion := range plan.HeadInstalled {
 		name := path.Base(strings.Fields(nameVersion)[0])
-		_, _ = fmt.Fprintf(e.err, "brw: warning: %s is already installed and up-to-date.\nTo reinstall HEAD, run:\n  brw reinstall %s\n", nameVersion, name)
+		ui.Warningf(e.err, "%s is already installed and up-to-date.\nTo reinstall HEAD, run:\n  brw reinstall %s", nameVersion, name)
 	}
 	for _, it := range plan.Items {
 		for _, w := range it.Warnings {
-			_, _ = fmt.Fprintln(e.err, "brw: warning:", w)
+			ui.Warningf(e.err, "%s", w)
 		}
 	}
 	if len(plan.Items) == 0 {
@@ -435,16 +436,16 @@ func runInstall(e *env, root *fsx.Root, prefix, downloads string, plan *install.
 	for _, r := range results {
 		if r.Err != nil {
 			failed++
-			_, _ = fmt.Fprintf(e.err, "brw: %v\n", r.Err)
+			ui.Error(e.err, r.Err)
 			continue
 		}
 		if r.LinkErr != nil {
 			notLinked++
-			_, _ = fmt.Fprintf(e.err, "brw: %s %s was poured but could not be linked: %v\n", r.Name, r.Version, r.LinkErr)
+			ui.Errorf(e.err, "%s %s was poured but could not be linked: %v", r.Name, r.Version, r.LinkErr)
 		}
 		if r.PostInstallErr != nil {
 			postFailed++
-			_, _ = fmt.Fprintf(e.err, "brw: the post_install step of %s did not complete: %v\n", r.Name, r.PostInstallErr)
+			ui.Errorf(e.err, "the post_install step of %s did not complete: %v", r.Name, r.PostInstallErr)
 		}
 	}
 	printCaveats(e, plan, results, prefix)

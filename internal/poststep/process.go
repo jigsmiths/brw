@@ -59,7 +59,7 @@ func (r *runner) terminateProcess(s step) error {
 		}
 		if attempts--; attempts <= 0 {
 			if s.FailureMessage != "" {
-				r.logf("Warning: %s", r.expand(s.FailureMessage))
+				r.warnf("%s", r.expand(s.FailureMessage))
 			}
 			if s.MustSucceed {
 				return err
