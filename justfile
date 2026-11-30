@@ -24,6 +24,14 @@ lint:
 fmt:
     gofmt -w .
 
+help-texts:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for c in list search deps uses outdated info install reinstall upgrade leaves uninstall autoremove \
+      link unlink cleanup pin unpin services update tap untap trust untrust; do
+      brew help "$c" | perl -pe 's/\b(brew|Homebrew)\b(?!\.sh)/brw/g' > "cmd/brw/help/$c.txt"
+    done
+
 # Same checks as CI and the pre-commit hook
 check:
     .githooks/pre-commit

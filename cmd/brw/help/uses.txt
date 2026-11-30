@@ -1,0 +1,32 @@
+Usage: brw uses [options] formula [...]
+
+Show formulae and casks that specify formula as a dependency; that is, show
+dependents of formula. When given multiple formula arguments, show the
+intersection of formulae that use formula. By default, uses shows all
+formulae and casks that specify formula as a required or recommended
+dependency for their stable builds.
+
+Note: --missing and --skip-recommended have precedence over --include-*.
+
+      --recursive                  Resolve more than one level of dependencies.
+      --installed                  Only list formulae and casks that are
+                                   currently installed.
+      --missing                    Only list formulae and casks that are not
+                                   currently installed.
+      --include-implicit           Include formulae that have formula as an
+                                   implicit dependency for downloading and
+                                   unpacking source files.
+      --include-build              Include formulae that specify formula as a
+                                   :build dependency.
+      --include-test               Include formulae that specify formula as a
+                                   :test dependency.
+      --include-optional           Include formulae that specify formula as an
+                                   :optional dependency.
+      --skip-recommended           Skip all formulae that specify formula as a
+                                   :recommended dependency.
+      --formula, --formulae        Include only formulae.
+      --cask, --casks              Include only casks.
+  -d, --debug                      Display any debugging information.
+  -q, --quiet                      Make some output more quiet.
+  -v, --verbose                    Make some output more verbose.
+  -h, --help                       Show this message.

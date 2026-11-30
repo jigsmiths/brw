@@ -1,0 +1,17 @@
+Usage: brw trust [options] [target ...]
+
+Trust non-official tap formulae, casks or commands so brw may load them.
+Trusted entries are stored in ${XDG_CONFIG_HOME}/homebrew/trust.json if
+$XDG_CONFIG_HOME is set or ~/.homebrew/trust.json otherwise.
+
+      --tap, --taps                Trust the named tap.
+      --formula, --formulae        Trust the named formula.
+      --cask, --casks              Trust the named cask.
+      --command, --commands        Trust the named external command.
+      --json                       Print trusted entries as JSON. A version
+                                   number is required. The only accepted value
+                                   for version is v1.
+  -d, --debug                      Display any debugging information.
+  -q, --quiet                      Make some output more quiet.
+  -v, --verbose                    Make some output more verbose.
+  -h, --help                       Show this message.

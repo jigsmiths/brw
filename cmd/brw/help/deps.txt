@@ -1,0 +1,63 @@
+Usage: brw deps [options] [formula|cask ...]
+
+Show dependencies for formula. When given multiple formula arguments, show the
+intersection of dependencies for each formula. By default, deps shows all
+required and recommended dependencies.
+
+If any version of each formula argument is installed and no other options are
+passed, this command displays their actual runtime dependencies (similar to
+brw linkage), which may differ from a formula's declared dependencies.
+
+Note: --missing and --skip-recommended have precedence over --include-*.
+
+  -n, --topological                Sort dependencies in topological order.
+  -1, --direct, --declared, --1    Show only the direct dependencies declared in
+                                   the formula.
+      --union                      Show the union of dependencies for multiple
+                                   formula, instead of the intersection.
+      --full-name                  List dependencies by their full name.
+      --include-implicit           Include implicit dependencies used to
+                                   download and unpack source files.
+      --include-build              Include :build dependencies for formula.
+      --include-optional           Include :optional dependencies for
+                                   formula.
+      --include-test               Include :test dependencies for formula
+                                   (non-recursive unless --graph or --tree).
+      --skip-recommended           Skip :recommended dependencies for
+                                   formula.
+      --include-requirements       Include requirements in addition to
+                                   dependencies for formula.
+      --tree                       Show dependencies as a tree. When given
+                                   multiple formula arguments, show individual
+                                   trees for each formula.
+      --prune                      Prune parts of tree already seen.
+      --graph                      Show dependencies as a directed graph.
+      --dot                        Show text-based graph description in DOT
+                                   format.
+      --annotate                   Mark any build, test, implicit, optional, or
+                                   recommended dependencies as such in the
+                                   output.
+      --installed                  List dependencies for formulae that are
+                                   currently installed. If formula is
+                                   specified, list only its dependencies that
+                                   are currently installed.
+      --brewfile                   Use formulae and casks listed in a Brewfile
+                                   as inputs. Defaults to ./Brewfile; use
+                                   --brewfile=path to specify another.
+      --missing                    Show only missing dependencies.
+      --for-each                   Switch into the mode used when evaluating all
+                                   formulae and casks, but only list
+                                   dependencies for each provided formula, one
+                                   formula per line.
+      --HEAD                       Show dependencies for HEAD version instead of
+                                   stable version.
+      --os                         Show dependencies for the given operating
+                                   system.
+      --arch                       Show dependencies for the given CPU
+                                   architecture.
+      --formula, --formulae        Treat all named arguments as formulae.
+      --cask, --casks              Treat all named arguments as casks.
+  -d, --debug                      Display any debugging information.
+  -q, --quiet                      Make some output more quiet.
+  -v, --verbose                    Make some output more verbose.
+  -h, --help                       Show this message.

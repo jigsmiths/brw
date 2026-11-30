@@ -1,0 +1,15 @@
+Usage: brw pin [--formula] [--cask] installed_formula|installed_cask [...]
+
+Pin the specified package, preventing it from being upgraded when issuing the
+brw upgrade formula or cask command. See also unpin.
+
+Note: Other packages which depend on newer versions of a pinned formula might
+not install or run correctly. Pinned casks with auto_updates true may update
+themselves outside brw.
+
+      --formula, --formulae        Treat all named arguments as formulae.
+      --cask, --casks              Treat all named arguments as casks.
+  -d, --debug                      Display any debugging information.
+  -q, --quiet                      Make some output more quiet.
+  -v, --verbose                    Make some output more verbose.
+  -h, --help                       Show this message.
