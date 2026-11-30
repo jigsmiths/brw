@@ -129,7 +129,7 @@ func (in *Installer) removeArtifacts(ctx context.Context, token string, steps []
 				return fmt.Errorf("%s: %w", token, err)
 			}
 		case "binary", "manpage", "bash_completion", "zsh_completion", "fish_completion":
-			if err := in.unlinkBinary(s.move); err != nil {
+			if err := in.unlinkBinary(ctx, s.move); err != nil {
 				return fmt.Errorf("%s: %w", token, err)
 			}
 		case "generate_completions_from_executable":
@@ -224,9 +224,6 @@ func (in *Installer) readStep(token, version, kind string, args json.RawMessage,
 	case "binary", "manpage", "bash_completion", "zsh_completion", "fish_completion":
 		if s.move, err = readMove(args, kind, where); err != nil {
 			return s, fmt.Errorf("%s: %s %s: %w", token, kind, args, err)
-		}
-		if _, err := in.prefixRel(s.move.target); err != nil {
-			return s, fmt.Errorf("%s: %w", token, err)
 		}
 	case "generate_completions_from_executable":
 		if s.generator, err = readGenerator(args); err != nil {
@@ -704,7 +701,7 @@ func tildeHome(path, home string) string {
 	return strings.Replace(path, home, "~", 1)
 }
 
-func (in *Installer) unlinkBinary(m move) error {
+func (in *Installer) unlinkBinary(ctx context.Context, m move) error {
 	fi, err := os.Lstat(m.target)
 	if err != nil || fi.Mode()&fs.ModeSymlink == 0 {
 		return nil
@@ -712,10 +709,13 @@ func (in *Installer) unlinkBinary(m move) error {
 	if _, ok := in.formulaLink(m.target); ok {
 		return nil
 	}
+	in.logf("==> Unlinking %s '%s'", linkNames[m.kind], m.target)
+	if !in.inside(in.Where.Prefix, m.target) {
+		return in.gainPermissionsRemove(ctx, m.target)
+	}
 	rel, err := in.prefixRel(m.target)
 	if err != nil {
 		return err
 	}
-	in.logf("==> Unlinking %s '%s'", linkNames[m.kind], m.target)
 	return in.Root.Remove(rel)
 }

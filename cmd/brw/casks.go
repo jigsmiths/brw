@@ -243,19 +243,18 @@ func runCaskUpgrades(e *env, root *fsx.Root, prefix, journal string, trace traci
 	var prepared []*cask.PreparedUpgrade
 	var ready []outdated.Result
 	var failed []string
+	var fetchErrs []error
 	for _, r := range upgrade {
 		u, err := prepareCaskUpgrade(ctx, e, root, prefix, journal, home, version, trace, idx, tag, fetcher, installed[r.Name])
 		if err != nil {
-			ui.Error(e.err, err)
+			fetchErrs = append(fetchErrs, err)
 			failed = append(failed, r.Name)
 			continue
 		}
 		prepared = append(prepared, u)
 		ready = append(ready, r)
 	}
-	if display != nil {
-		display.Close()
-	}
+	closeDisplayThenReport(e, display, fetchErrs)
 	var upgraded []string
 	for i, u := range prepared {
 		if err := u.Run(ctx); err != nil {
@@ -269,6 +268,15 @@ func runCaskUpgrades(e *env, root *fsx.Root, prefix, journal string, trace traci
 		return upgraded, fmt.Errorf("%d of %d casks could not be upgraded: %s", len(failed), len(upgrade), strings.Join(failed, ", "))
 	}
 	return upgraded, nil
+}
+
+func closeDisplayThenReport(e *env, display *progress.Display, errs []error) {
+	if display != nil {
+		display.Close()
+	}
+	for _, err := range errs {
+		ui.Error(e.err, err)
+	}
 }
 
 func prepareCaskUpgrade(ctx context.Context, e *env, root *fsx.Root, prefix, journal, home, version string, trace tracing, idx *api.CaskIndex, tag string, fetcher *cask.Fetcher, old caskroom.Cask) (*cask.PreparedUpgrade, error) {
@@ -484,17 +492,16 @@ func reinstallCasks(e *env, prefix, journal string, dryRun bool, trace tracing, 
 	}
 	_, _ = fmt.Fprintf(e.out, "==> Fetching downloads for: %s\n", sentence(names))
 	var ready []api.Cask
+	var fetchErrs []error
 	for _, c := range todo {
 		if _, err := fetcher.Fetch(ctx, c); err != nil {
-			ui.Error(e.err, err)
+			fetchErrs = append(fetchErrs, err)
 			failed = append(failed, c.Token)
 			continue
 		}
 		ready = append(ready, c)
 	}
-	if display != nil {
-		display.Close()
-	}
+	closeDisplayThenReport(e, display, fetchErrs)
 	installed, err := caskroom.Installed(prefix)
 	if err != nil {
 		return err
