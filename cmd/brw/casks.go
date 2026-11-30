@@ -509,13 +509,13 @@ func reinstallCasks(e *env, prefix, journal string, dryRun bool, trace tracing, 
 			return err
 		}
 		for _, c := range ready {
-			folders, err := uninstallKeepingFolders(e, root, prefix, home, installed, c.Token, trace)
-			if err != nil {
+			explicit := recordedExplicit(prefix, c.Token, e.caskOpts.explicit)
+			if err := uninstallKeepingFolders(e, root, prefix, home, installed, c.Token, trace); err != nil {
 				_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
 				failed = append(failed, c.Token)
 				continue
 			}
-			if err := installReinstalledCask(ctx, e, root, prefix, journal, home, version, tag, folders, caskIdx, fetcher, trace, c); err != nil {
+			if err := installReinstalledCask(ctx, e, root, prefix, journal, home, version, tag, explicit, caskIdx, fetcher, trace, c); err != nil {
 				_, _ = fmt.Fprintf(e.err, "brw: %v\n", err)
 				failed = append(failed, c.Token)
 			}
@@ -531,44 +531,35 @@ func reinstallCasks(e *env, prefix, journal string, dryRun bool, trace tracing, 
 	return nil
 }
 
-type caskFolders struct {
-	app, keyboardLayout, explicitApp string
+func recordedExplicit(prefix, token string, flags map[cask.DirKey]string) map[cask.DirKey]string {
+	explicit := map[cask.DirKey]string{}
+	for key, dir := range caskroom.ReadConfig(prefix, token).Explicit {
+		explicit[cask.DirKey(key)] = dir
+	}
+	maps.Copy(explicit, flags)
+	return explicit
 }
 
-func uninstallKeepingFolders(e *env, root *fsx.Root, prefix, home string, installed []caskroom.Cask, token string, trace tracing) (caskFolders, error) {
-	folders := caskFolders{
-		app:            caskroom.AppDir(prefix, token),
-		keyboardLayout: caskroom.KeyboardLayoutDir(prefix, token),
-		explicitApp:    caskroom.ExplicitAppDir(prefix, token),
-	}
+func uninstallKeepingFolders(e *env, root *fsx.Root, prefix, home string, installed []caskroom.Cask, token string, trace tracing) error {
 	i := slices.IndexFunc(installed, func(old caskroom.Cask) bool { return old.Token == token })
 	if i < 0 {
-		return folders, nil
+		return nil
 	}
-	return folders, uninstallCask(e, root, prefix, home, installed[i], true, trace)
+	return uninstallCask(e, root, prefix, home, installed[i], true, trace)
 }
 
-func installReinstalledCask(ctx context.Context, e *env, root *fsx.Root, prefix, journal, home, version, tag string, folders caskFolders, caskIdx *api.CaskIndex, fetcher *cask.Fetcher, trace tracing, c api.Cask) error {
-	appDir, explicitAppDir := folders.app, folders.explicitApp
-	if err := os.MkdirAll(appDir, 0o755); err != nil { //fsx:allow the applications folder, outside the prefix
-		return err
-	}
-	apps, err := fsx.Open(appDir, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = apps.Close() }()
-	in := e.caskInstaller(root, prefix, appDir, home, fetcher.Dir, trace)
-	in.Apps = apps
-	in.Where = in.Where.WithKeyboardLayoutDir(folders.keyboardLayout)
+func installReinstalledCask(ctx context.Context, e *env, root *fsx.Root, prefix, journal, home, version, tag string, explicit map[cask.DirKey]string, caskIdx *api.CaskIndex, fetcher *cask.Fetcher, trace tracing, c api.Cask) error {
+	where, config := caskWhere(prefix, home, explicit)
+	in := e.caskInstaller(root, prefix, where.AppDir, home, fetcher.Dir, trace)
+	in.Where, in.Config = where, config
+	in.Force = e.caskOpts.force
 	in.Fetcher = &cask.Fetcher{Dir: fetcher.Dir}
 	in.Now = time.Now
 	in.Version = version
 	in.RuntimeDeps = e.runtimeDepsFor(ctx, prefix, tag, caskIdx, nil)
 	in.APIPath = filepath.Join(brewCache(), "api", "internal", "packages."+tag+".jws.json")
-	in.Config = cask.Config{Languages: macLanguages(), ExplicitAppDir: explicitAppDir}
 	in.SatisfyDependencies = func(ctx context.Context, c api.Cask) error {
-		return e.satisfyDependencies(ctx, prefix, journal, in, appDir, explicitAppDir, tag, caskIdx, c)
+		return e.satisfyDependencies(ctx, prefix, journal, in, where, config, tag, caskIdx, c)
 	}
 	return in.Install(ctx, c)
 }
