@@ -37,8 +37,9 @@ func TestBrewStyleOptionSyntax(t *testing.T) {
 func TestOptionTerminatorEndsFlags(t *testing.T) {
 	prefix := prefixWith(t, map[string]string{"jq@1.8.2": "jq"})
 	out, err := runCmd(t, &env{host: mac}, "list", "--prefix", prefix, "--", "jq", "--versions")
-	if strings.Contains(out, "1.8.2") {
-		t.Errorf("list -- jq --versions = %q, %v: --versions after -- was parsed as an option", out, err)
+	// brw list ignores names, so the plain listing proves --versions was not an option.
+	if out != "jq\n" || err != nil {
+		t.Errorf("list -- jq --versions = %q, %v, want %q", out, err, "jq\n")
 	}
 }
 
