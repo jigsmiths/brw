@@ -9,5 +9,9 @@ func execute(cmd *exec.Cmd, s Spec) error {
 		cmd.Stdin = s.Stdin
 	}
 	cmd.Stdout, cmd.Stderr = s.Stdout, s.Stderr
-	return cmd.Run()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	defer passInterrupt(cmd)()
+	return cmd.Wait()
 }

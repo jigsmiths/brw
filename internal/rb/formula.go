@@ -168,6 +168,7 @@ type formulaB struct {
 	postSteps     *stepsDSL
 	skipClean     []string
 	preserveRpath bool
+	network       map[NetworkPhase]bool
 	noAutobump    value
 	skipLivecheck bool
 	serviceBlk    *blockN
@@ -204,7 +205,7 @@ func evalFormula(prog []node, name string, plat *platform) (b *formulaB, err err
 			}
 		}
 	}()
-	b = &formulaB{name: name, plat: plat, defs: map[string]*defN{}, classDefs: map[string]*defN{}}
+	b = &formulaB{name: name, plat: plat, defs: map[string]*defN{}, classDefs: map[string]*defN{}, network: newNetworkAccess()}
 	b.stable = &spec{specs: &hash{}}
 	b.head = &spec{specs: &hash{}, version: "HEAD"}
 	in := &interp{plat: plat}
@@ -493,7 +494,11 @@ func (b *formulaB) call(in *interp, s *scope, c *callN, args []value, kw *hash) 
 				}
 			}
 		}
-	case "test", "autobump", "allow_network_access!", "deny_network_access!",
+	case "allow_network_access!":
+		b.setNetworkAccess(true, args)
+	case "deny_network_access!":
+		b.setNetworkAccess(false, args)
+	case "test", "autobump",
 		"cxxstdlib_check", "fails_with", "needs", "env", "plist_options", "opoo", "pour_bottle":
 	default:
 		return nil, false
