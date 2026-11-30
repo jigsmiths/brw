@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/jigsmiths/brw/internal/rubyre"
 )
 
 type node interface{ node() }
@@ -36,7 +38,10 @@ type (
 	litN   struct{ v value }
 	strN   struct{ parts []node }
 	symN   struct{ s string }
-	regexN struct{ src string }
+	regexN struct {
+		src  string
+		opts rubyre.Options
+	}
 	arrN   struct{ elems []node }
 	pair   struct{ k, v node }
 	hashN  struct{ pairs []pair }
@@ -542,7 +547,7 @@ func (p *parser) primary() node {
 		return &symN{t.s}
 	case tRegex:
 		p.i++
-		return &regexN{t.s}
+		return &regexN{t.s, t.ropts}
 	case tWords:
 		p.i++
 		a := &arrN{}

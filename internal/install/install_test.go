@@ -230,7 +230,8 @@ func TestInstallKegOnlyFormulaeGetOnlyAnOptLink(t *testing.T) {
 func machO(name string) string {
 	data := make([]byte, 0x1000)
 	binary.LittleEndian.PutUint32(data[0:], 0xfeedfacf)
-	binary.LittleEndian.PutUint32(data[12:], 6) // dylib
+	binary.LittleEndian.PutUint32(data[4:], 0x0100000c)
+	binary.LittleEndian.PutUint32(data[12:], 6)
 	cmd := make([]byte, (24+len(name)+1+7)&^7)
 	binary.LittleEndian.PutUint32(cmd[0:], 0xc) // LC_LOAD_DYLIB
 	binary.LittleEndian.PutUint32(cmd[4:], uint32(len(cmd)))

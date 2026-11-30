@@ -72,7 +72,7 @@ func TestFixLinkageIsBrewsFixDynamicLinkage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f, err := machoedit.Parse(b)
+		f, err := machoedit.Parse(name, b)
 		if err != nil {
 			t.Fatal(err)
 		}

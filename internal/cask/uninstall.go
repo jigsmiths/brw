@@ -442,6 +442,8 @@ const automationAccess = `Enable Automation access for "Terminal → System Even
   System Settings → Privacy & Security → Automation
 if you haven't already.`
 
+var quitTimeout = 10 * time.Second
+
 func (in *Installer) quit(ctx context.Context, patterns []string, expand *bundleIDs) {
 	var ids []string
 	for _, p := range patterns {
@@ -460,10 +462,10 @@ func (in *Installer) quit(ctx context.Context, patterns []string, expand *bundle
 			continue
 		}
 		in.logf("==> Quitting application '%s'...", id)
-		deadline := time.Now().Add(10 * time.Second)
+		quitCtx, cancel := context.WithTimeout(ctx, quitTimeout)
 		quit := false
-		for time.Now().Before(deadline) {
-			if _, err := in.system(ctx, "osascript", "-l", "JavaScript", "-e", quitScript, id); err == nil && !in.running(ctx, id) {
+		for quitCtx.Err() == nil {
+			if _, err := in.system(quitCtx, "osascript", "-l", "JavaScript", "-e", quitScript, id); err == nil && !in.running(ctx, id) {
 				in.logf("Application '%s' quit successfully.", id)
 				quit = true
 				if in.upgrading {
@@ -472,6 +474,7 @@ func (in *Installer) quit(ctx context.Context, patterns []string, expand *bundle
 				break
 			}
 		}
+		cancel()
 		if !quit {
 			in.warnf("Application '%s' did not quit. %s", id, automationAccess)
 		}

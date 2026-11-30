@@ -32,8 +32,7 @@ var (
 )
 
 // FixLinkage is brew's fix_dynamic_linkage. It returns the keg-relative files
-// it changed, which must be signed again (Codesign). Universal and 32 bit files
-// are left alone.
+// it changed, which must be signed again (Codesign).
 func FixLinkage(root *fsx.Root, keg string, l Linkage) ([]string, error) {
 	kegAbs, err := root.Abs(keg)
 	if err != nil {
@@ -66,15 +65,11 @@ func FixLinkage(root *fsx.Root, keg string, l Linkage) ([]string, error) {
 	}
 	var modified []string
 	for _, p := range files {
-		fi, err := os.Lstat(p)
-		if err != nil {
-			return nil, err
-		}
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return nil, err
 		}
-		f, err := machoedit.Parse(data)
+		f, err := machoedit.Parse(p, data)
 		if err != nil || !f.IsDylib() && !f.IsBundle() && !f.IsExecutable() {
 			continue
 		}
@@ -87,28 +82,14 @@ func FixLinkage(root *fsx.Root, keg string, l Linkage) ([]string, error) {
 		}
 		rel, _ := filepath.Rel(kegAbs, p)
 		modified = append(modified, filepath.ToSlash(rel))
-		if err := writeKeeping(root, path.Join(keg, filepath.ToSlash(rel)), keg, fi, f.Bytes()); err != nil {
+		if err := root.Rewrite(path.Join(keg, filepath.ToSlash(rel)), f.Bytes()); err != nil {
 			return nil, err
 		}
 	}
 	return modified, nil
 }
 
-// writeKeeping replaces a file with data, keeping its mode and its other
-// names in the keg.
-func writeKeeping(root *fsx.Root, file, keg string, fi fs.FileInfo, data []byte) error {
-	links, err := hardLinks(root, keg, file, fi)
-	if err != nil {
-		return err
-	}
-	if err := root.Remove(file); err != nil {
-		return err
-	}
-	if err := root.WriteFile(file, data, fi.Mode().Perm()); err != nil {
-		return err
-	}
-	return relink(root, map[string][]string{file: links})
-}
+var lenient = machoedit.Options{}
 
 type fixer struct {
 	l           Linkage
@@ -118,7 +99,7 @@ type fixer struct {
 func (x *fixer) fix(f *machoedit.File, file string) (changed bool, err error) {
 	if id, ok := f.DylibID(); ok {
 		if want := x.dylibID(id, file); want != id {
-			if err := f.ChangeID(want); err != nil {
+			if err := f.ChangeID(want, lenient); err != nil {
 				return false, fmt.Errorf("%s: %w", file, err)
 			}
 			changed = true
@@ -133,7 +114,7 @@ func (x *fixer) fix(f *machoedit.File, file string) (changed bool, err error) {
 			good = x.fixedName(f, file, bad)
 		}
 		if good != bad {
-			if err := f.ChangeInstallName(bad, good); err != nil {
+			if err := f.ChangeInstallName(bad, good, lenient); err != nil {
 				return false, fmt.Errorf("%s: %w", file, err)
 			}
 			changed = true
@@ -144,7 +125,7 @@ func (x *fixer) fix(f *machoedit.File, file string) (changed bool, err error) {
 			continue
 		}
 		if good := x.optName(bad); good != bad {
-			if err := f.ChangeRpath(bad, good); err != nil {
+			if err := f.ChangeRpath(bad, good, lenient); err != nil {
 				return false, fmt.Errorf("%s: %w", file, err)
 			}
 			changed = true
@@ -155,7 +136,7 @@ func (x *fixer) fix(f *machoedit.File, file string) (changed bool, err error) {
 			continue
 		}
 		if x.inBuildDir(rp) || len(slices.DeleteFunc(f.Rpaths(), func(s string) bool { return s != rp })) > 1 {
-			if err := f.DeleteRpath(rp); err != nil && !errors.Is(err, machoedit.ErrNotFound) {
+			if err := f.DeleteRpath(rp, machoedit.Options{Last: true}); err != nil && !errors.Is(err, machoedit.ErrNotFound) {
 				return false, fmt.Errorf("%s: %w", file, err)
 			}
 			changed = true

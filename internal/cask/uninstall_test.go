@@ -23,7 +23,7 @@ type fakeExec struct {
 	fail               map[string]bool
 	noFix              bool
 	handle             map[string]func(args []string) ([]byte, error)
-	gui                bool
+	gui, hangQuit      bool
 	hostID, runningIDs string
 	failRun            map[string]bool
 	found              map[sudo.Privilege]bool
@@ -127,6 +127,10 @@ func (f *fakeExec) exec(ctx context.Context, name string, args ...string) ([]byt
 			}
 			return nil, errors.New("not running")
 		}
+		if f.hangQuit {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
 		return nil, nil
 	case "/bin/rm", "/bin/rmdir":
 		return exec.CommandContext(ctx, name, args...).Output()
@@ -206,6 +210,27 @@ func TestUninstallQuitsARunningApp(t *testing.T) {
 	want := []string{"==> Uninstalling Cask app", "==> Quitting application 'com.example.app'...", "Application 'com.example.app' quit successfully."}
 	if !slices.Equal(lines[:3], want) {
 		t.Errorf("output starts %q, want %q", lines[:3], want)
+	}
+}
+
+func TestUninstallGivesUpOnAQuitThatHangs(t *testing.T) {
+	ti, f := installed(t, appArtifacts)
+	f.running["com.example.app"] = 2
+	f.hangQuit = true
+	quitTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { quitTimeout = 10 * time.Second })
+	done := make(chan error, 1)
+	go func() { done <- ti.in.Uninstall(context.Background(), "app", "1.0", false) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("uninstall still waiting on osascript")
+	}
+	if got := ti.warn.String(); !strings.Contains(got, "Warning: Application 'com.example.app' did not quit.") {
+		t.Errorf("warnings = %q", got)
 	}
 }
 

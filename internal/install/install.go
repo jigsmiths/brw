@@ -327,16 +327,13 @@ func (in *Installer) finish(it Item, keg string, aliases []string, old *oldKegs)
 func (in *Installer) postInstallContext(f *api.Formula, keg string) poststep.Context {
 	goos := cmp.Or(in.OS, runtime.GOOS)
 	home, _ := os.UserHomeDir()
-	self, err := os.Executable()
-	if err != nil {
-		self = os.Args[0]
-	}
 	repository := filepath.Join(in.Prefix, "Homebrew")
 	if in.Prefix == "/opt/homebrew" {
 		repository = in.Prefix
 	}
-	policy := poststep.NewSandboxPolicy(in.Prefix, filepath.Dir(in.Fetcher.Dir), filepath.Join(home, "Library/Logs/Homebrew"), repository,
-		[]string{self, poststep.ChildCommand}, nil, false, func(m string) { in.warnf("%s", m) })
+	cache := filepath.Dir(in.Fetcher.Dir)
+	policy := poststep.NewSandboxPolicy(in.Prefix, cache, filepath.Join(home, "Library/Logs/Homebrew"), repository,
+		[]string{poststep.UpgradeSafeExecutable(in.Prefix, cache), poststep.ChildCommand}, nil, false, func(m string) { in.warnf("%s", m) })
 	return poststep.Context{
 		Root: in.Root, Prefix: in.Prefix, Name: f.Name, Version: f.Versions.Stable, Keg: keg,
 		OS: goos, User: in.User, Log: in.Log, Err: poststep.OrDiscard(in.Log),
@@ -470,7 +467,18 @@ func (in *Installer) relocate(it Item, staged string, r *cellar.Receipt) error {
 		}
 		sign = relocate.Codesign
 	}
-	return sign(in.Root, staged, modified)
+	return in.reportSigning(sign(in.Root, staged, modified))
+}
+
+func (in *Installer) reportSigning(err error) error {
+	var failures relocate.SignFailures
+	if !errors.As(err, &failures) {
+		return err
+	}
+	for _, f := range failures {
+		in.logf("Error: %s", f)
+	}
+	return nil
 }
 
 // sentence: "a", "a and b", "a, b and c".

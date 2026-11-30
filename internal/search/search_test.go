@@ -53,6 +53,18 @@ func TestCaskTokens(t *testing.T) {
 	}
 }
 
+func TestRegexQueriesAreRuby(t *testing.T) {
+	idx := caskIndex(t)
+	got, err := CaskTokens(idx, `/(?<=1)password/`)
+	if err != nil || !reflect.DeepEqual(got, []string{"1password-cli", "1password@nightly"}) {
+		t.Errorf("lookbehind query = %q, %v", got, err)
+	}
+	_, err = CaskTokens(idx, `/(?<=a*)b/`)
+	if err == nil || err.Error() != "/(?<=a*)b/ is not a valid regex." {
+		t.Errorf("err = %v, want brew's message", err)
+	}
+}
+
 func TestCaskDescriptions(t *testing.T) {
 	idx := caskIndex(t, api.Cask{Token: "nodesc", Names: []string{"Nightly Thing"}})
 	for query, want := range map[string][]string{
