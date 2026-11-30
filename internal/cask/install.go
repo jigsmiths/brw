@@ -36,7 +36,9 @@ type Installer struct {
 	Host    platform.Host
 	Fetcher *Fetcher
 	// CacheDir is the download cache that step sandboxes may write to; unlike Fetcher it is set on every installer.
-	CacheDir    string
+	CacheDir string
+	// Self is the brw that sandboxed steps run as their child, resolved before a self-upgrade unlinks the prefix's brw.
+	Self        string
 	Log         io.Writer
 	Warn        io.Writer
 	Now         func() time.Time

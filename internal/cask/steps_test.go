@@ -143,3 +143,12 @@ func TestPostflightIfNeededSymlinkFailsWithoutSudoInALockedDirectory(t *testing.
 		t.Error("the link was made without sudo")
 	}
 }
+
+func TestStepsRunTheBrwResolvedBeforeASelfUpgradeUnlinksIt(t *testing.T) {
+	ti := newTestInstall(t, appTarball)
+	ti.in.Self = filepath.Join(t.TempDir(), "brw")
+	child := ti.in.stepContext("brw", "1.0", t.TempDir()).SandboxPolicy.Child
+	if len(child) == 0 || child[0] != ti.in.Self {
+		t.Errorf("sandbox child = %q, want %s", child, ti.in.Self)
+	}
+}
