@@ -83,6 +83,10 @@ func stepRank(kind string) int {
 
 // Uninstall refuses, before changing anything, a cask that needs something brw cannot undo yet. force also removes every other version.
 func (in *Installer) Uninstall(ctx context.Context, token, version string, force bool) error {
+	return in.withLifecycle(token, "", func() error { return in.uninstall(ctx, token, version, force) })
+}
+
+func (in *Installer) uninstall(ctx context.Context, token, version string, force bool) error {
 	steps, err := in.readUninstall(token, version, in.Where)
 	if err != nil {
 		return err
@@ -135,12 +139,12 @@ func (in *Installer) removeArtifacts(ctx context.Context, token string, steps []
 		case "generate_completions_from_executable":
 			in.removeCompletions(token, s.generator)
 		case "uninstall_preflight_steps", "uninstall_postflight_steps":
-			if err := in.runSteps(ctx, s.kind, token, s.version, s.stagedVersion, s.steps); err != nil {
+			if err := in.runSteps(ctx, token, s.version, s.stagedVersion, s.steps); err != nil {
 				return err
 			}
 		case "preflight_steps", "postflight_steps":
 			if err := poststep.Uninstall(ctx, in.stepContext(token, s.version, s.stagedVersion), s.steps); err != nil {
-				return fmt.Errorf("%s: %s: %w", token, s.kind, err)
+				return err
 			}
 		}
 	}

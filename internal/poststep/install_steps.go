@@ -146,11 +146,14 @@ func (r *runner) existingPaths(s step) ([]string, error) {
 }
 
 func (r *runner) moveContents(s step) error {
-	source, err := r.target(s.Source)
+	if s.Source == nil {
+		return missingKey("source")
+	}
+	source, err := r.resolve(*s.Source)
 	if err != nil {
 		return err
 	}
-	target, err := r.target(s.Target)
+	target, err := r.targetFor(s)
 	if err != nil {
 		return err
 	}
@@ -159,18 +162,15 @@ func (r *runner) moveContents(s step) error {
 	}
 	entries, err := os.ReadDir(source)
 	if err != nil {
-		return err
+		return rubyErr(err, "dir_initialize", source)
 	}
+	var children []string
 	for _, e := range entries {
-		child := filepath.Join(source, e.Name())
-		if child == target {
-			continue
-		}
-		if err := r.mvInto(child, target); err != nil {
-			return err
+		if child := filepath.Join(source, e.Name()); child != target {
+			children = append(children, child)
 		}
 	}
-	return nil
+	return r.fuMvEach(children, target, false)
 }
 
 func (r *runner) installGzippedExecutable(s step) error {
@@ -239,7 +239,7 @@ func (r *runner) setOwnership(s step) error {
 				"Then run this command again.\n", p)
 		}
 	}
-	r.logf("==> Changing ownership of paths required by %s...", r.c.Name)
+	r.logf("==> Changing ownership of paths required by %s...", r.subject())
 	var args []string
 	if !s.NonRecursive {
 		args = append(args, "-R")
@@ -507,18 +507,16 @@ func (r *runner) installSymlink(dir, source, name string) error {
 		return err
 	}
 	dest := filepath.Join(dir, name)
-	if err := r.removeAny(dest); err != nil {
-		return err
+	if isDir(dest) {
+		dest = filepath.Join(dest, filepath.Base(text))
 	}
-	return r.symlinkAt(text, dest)
+	r.rmF(dest)
+	return r.fileSymlink(text, dest)
 }
 
 func (r *runner) atomicWrite(file, content string) error {
 	if err := r.mkdirAll(filepath.Dir(file)); err != nil {
 		return err
 	}
-	if err := r.removeAny(file); err != nil {
-		return err
-	}
-	return r.writeFile(file, []byte(content), fileMode)
+	return r.atomicWriteFile(file, []byte(content))
 }

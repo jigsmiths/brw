@@ -28,20 +28,6 @@ func (r *runner) within(abs string) (string, bool) {
 	return rel, true
 }
 
-func (r *runner) mkdirAll(abs string) error {
-	if rel, ok := r.within(abs); ok {
-		return r.c.Root.MkdirAll(rel, dirMode)
-	}
-	return os.MkdirAll(abs, dirMode) //fsx:allow brew's Pathname#mkpath on a path the step named
-}
-
-func (r *runner) mkdir(abs string) error {
-	if rel, ok := r.within(abs); ok {
-		return r.c.Root.Mkdir(rel, dirMode)
-	}
-	return os.Mkdir(abs, dirMode) //fsx:allow brew's Pathname#mkdir on a path the step named
-}
-
 func (r *runner) writeFile(abs string, data []byte, perm fs.FileMode) error {
 	if rel, ok := r.within(abs); ok {
 		return r.c.Root.WriteFile(rel, data, perm)
@@ -78,14 +64,7 @@ func (r *runner) touchAt(abs string) error {
 	if err := r.mkdirAll(filepath.Dir(abs)); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(abs); err != nil {
-		return r.writeFile(abs, nil, fileMode)
-	}
-	now := time.Now()
-	if rel, ok := r.within(abs); ok {
-		return r.c.Root.Chtimes(rel, now, now)
-	}
-	return os.Chtimes(abs, now, now) //fsx:allow brew's FileUtils.touch on a path the step named
+	return r.fuTouch(abs)
 }
 
 func (r *runner) chmod(abs string, perm fs.FileMode) error {

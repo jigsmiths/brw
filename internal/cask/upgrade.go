@@ -52,6 +52,15 @@ func (in *Installer) PrepareUpgrade(ctx context.Context, old caskroom.Cask, inst
 }
 
 func (u *PreparedUpgrade) Run(ctx context.Context) error {
+	return u.in.withLifecycle(u.c.Token, rubyStrings(u.c.Names), func() error {
+		if _, err := u.in.life.scratch.Dir(); err != nil {
+			return err
+		}
+		return u.run(ctx)
+	})
+}
+
+func (u *PreparedUpgrade) run(ctx context.Context) error {
 	in, old, c := u.in, u.old, u.c
 	in.logf("==> Upgrading %s", c.Token)
 	in.logf("  %s -> %s", old.Version, c.Version)
@@ -203,7 +212,7 @@ func (in *Installer) reinstall(ctx context.Context, old caskroom.Cask, steps []u
 		case "generate_completions_from_executable":
 			errs = errors.Join(errs, in.generateCompletions(ctx, old.Token, staged, s.generator, &undo))
 		case "preflight_steps", "postflight_steps":
-			errs = errors.Join(errs, in.runSteps(ctx, s.kind, old.Token, old.Version, staged, s.steps))
+			errs = errors.Join(errs, in.runSteps(ctx, old.Token, old.Version, staged, s.steps))
 		}
 	}
 	return errs
