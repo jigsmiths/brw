@@ -172,7 +172,7 @@ func TestABuildCompilesAndFixesLinkage(t *testing.T) {
 	}
 	keg := filepath.Join(prefix, "Cellar/hello/1.0")
 	b, _ := os.ReadFile(filepath.Join(keg, "lib/libhello.dylib"))
-	lib, err := machoedit.Parse(b)
+	lib, err := machoedit.Parse("libhello.dylib", b)
 	if err != nil {
 		t.Fatal(err)
 	}
