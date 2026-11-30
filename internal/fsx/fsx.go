@@ -552,8 +552,7 @@ func (r *Root) Replace(name string, data []byte) error {
 	return r.rewrite("replace", rel, data)
 }
 
-// Rewrite is Replace for an installed file, for an install step that edits one
-// in place as brew does. Like Replace it keeps the inode and so the hard links.
+// Like Replace it keeps the inode and so the hard links.
 func (r *Root) Rewrite(name string, data []byte) error {
 	rel, err := r.rel(name)
 	if err != nil {

@@ -356,8 +356,6 @@ func (r *runner) changeDylibID(s step) error {
 	})
 }
 
-// editedFile is the file a write to path changes: a symlink is followed, as
-// Ruby's File.binwrite does.
 func editedFile(path string) (string, error) {
 	if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
 		return filepath.EvalSymlinks(path)
@@ -373,7 +371,6 @@ func (r *runner) openMachO(file string) (*machoedit.File, error) {
 	return machoedit.Parse(file, data)
 }
 
-// rewriteInPlace keeps the file's inode, so hard links to it see the change.
 func (r *runner) rewriteInPlace(abs string, data []byte) error {
 	if rel, ok := r.within(abs); ok {
 		return r.c.Root.Rewrite(rel, data)

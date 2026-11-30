@@ -133,7 +133,6 @@ func TestMachOKeepsModesAndHardLinks(t *testing.T) {
 }
 
 func TestMachORelocatesUniversalFilesWithMixedSlices(t *testing.T) {
-	// 32 and 64 bit slices, little and big endian, as one file.
 	fat, err := os.ReadFile(filepath.Join("..", "machoedit", "testdata", "fat_mixed.macho"))
 	if err != nil {
 		t.Fatal(err)
@@ -266,8 +265,6 @@ func stagedFixture(t *testing.T, names ...string) (*fsx.Root, string) {
 	return stage(t, files)
 }
 
-// recordedSum is the sha256 of what ruby-macho's MachO.codesign! made of the
-// fixture, as the machoedit tests record it.
 func recordedSum(t *testing.T, name string) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "machoedit", "testdata", "expected.json"))

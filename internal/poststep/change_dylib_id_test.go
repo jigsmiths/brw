@@ -19,8 +19,6 @@ const (
 	intelGOARCH   = "amd64"
 )
 
-// recorded is what ruby-macho, run by brew's portable Ruby, did in the case
-// the machoedit tests record under this name.
 func recorded(t *testing.T, name string) (sha, message string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(machoTestdata, "expected.json"))
@@ -46,8 +44,7 @@ func recorded(t *testing.T, name string) (sha, message string) {
 	return "", ""
 }
 
-// fixtureAs copies a stored Mach-O to dir/libfoo.dylib, the name the recorded
-// signatures were made for.
+// libfoo.dylib is the name the recorded signatures were made for.
 func fixtureAs(t *testing.T, dir, name string, mode os.FileMode) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(machoTestdata, name+".macho"))

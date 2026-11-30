@@ -89,8 +89,6 @@ func FixLinkage(root *fsx.Root, keg string, l Linkage) ([]string, error) {
 	return modified, nil
 }
 
-// lenient is the strict: false brew's relocation passes: a slice of a
-// universal file that lacks a name is skipped.
 var lenient = machoedit.Options{}
 
 type fixer struct {

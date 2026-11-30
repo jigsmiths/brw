@@ -5,7 +5,6 @@ import (
 	"fmt"
 )
 
-// The classes of failure, as ruby-macho's exception hierarchy has them.
 var (
 	ErrNotMachO    = errors.New("not a Mach-O file")
 	ErrMachO       = errors.New("Mach-O error") //nolint:staticcheck // names ruby-macho's MachOError
@@ -16,7 +15,6 @@ var (
 	ErrCodeSigning = errors.New("Mach-O code signing error") //nolint:staticcheck // names ruby-macho's CodeSigningError
 )
 
-// Error carries ruby-macho's message text and its class.
 type Error struct {
 	kind error
 	msg  string
@@ -42,8 +40,6 @@ func signingError(format string, args ...any) *Error {
 	return newError(ErrCodeSigning, format, args...)
 }
 
-// recoverable errors are the ones a non-strict edit of a universal file skips
-// in a slice, as ruby-macho's RecoverableModificationError.
 type recoverable struct{ err *Error }
 
 func notFound(format string, args ...any) error {

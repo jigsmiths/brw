@@ -473,7 +473,6 @@ func (in *Installer) relocate(it Item, staged string, r *cellar.Receipt) error {
 	return in.reportSigning(sign(in.Root, staged, modified))
 }
 
-// reportSigning prints the files that could not be signed and goes on, as brew does.
 func (in *Installer) reportSigning(err error) error {
 	var failures relocate.SignFailures
 	if !errors.As(err, &failures) {

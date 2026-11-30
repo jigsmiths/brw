@@ -52,7 +52,6 @@ func TestExtractUnpacksEveryArchiveTypeByItsContents(t *testing.T) {
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			needs(t, tc.tools...)
-			// A name that says nothing: the contents decide, as in brew.
 			named := filepath.Join(t.TempDir(), "setuptools.tar.gz")
 			if err := os.Symlink(fixture(t, tc.file), named); err != nil {
 				t.Fatal(err)

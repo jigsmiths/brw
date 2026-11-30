@@ -107,7 +107,6 @@ func patched(t *testing.T, c expectedCase) []byte {
 	return data
 }
 
-// run is the case's steps on one open file: what ruby-macho does with it.
 func run(c expectedCase, data []byte) (*File, error) {
 	f, err := Parse(runPath, data)
 	if err != nil {

@@ -65,9 +65,8 @@ const (
 var dylibLoadCommands = []uint32{lcLoadDylib, lcLoadWeakDylib, lcReexportDylib, lcLazyLoadDylib, lcLoadUpwardDylib}
 
 type commandInfo struct {
-	name string
-	size int
-	// strField is the offset of the lc_str offset field, 0 if the command has none.
+	name     string
+	size     int
 	strField int
 }
 
@@ -149,7 +148,6 @@ type command struct {
 	cmd       uint32
 }
 
-// thin is one Mach-O image, ruby-macho's MachOFile.
 type thin struct {
 	name  string
 	data  []byte
@@ -277,7 +275,6 @@ func (t *thin) checkString(c command, info commandInfo) error {
 	return nil
 }
 
-// str reads the string of a dylib, rpath or other lc_str command.
 func (t *thin) str(c command) string {
 	s := t.data[c.off+int(t.u32(c.off+8)) : c.off+c.size]
 	return string(s[:bytes.IndexByte(s, 0)])
@@ -331,7 +328,6 @@ func (t *thin) rpaths() []string {
 	return paths
 }
 
-// segments are the LC_SEGMENT commands of the file's word size.
 func (t *thin) segments() []command {
 	if t.is64 {
 		return t.commands(lcSegment64)
@@ -438,8 +434,6 @@ type commandPayload struct {
 	str    string
 }
 
-// serialize lays a command out as ruby-macho does: cmd, cmdsize, string
-// offset, the fixed fields, then the string and zeros up to the word size.
 func (t *thin) serialize(p commandPayload) []byte {
 	size := p.header + len(p.str) + 1
 	size += (t.alignment() - size%t.alignment()) % t.alignment()
@@ -452,8 +446,7 @@ func (t *thin) serialize(p commandPayload) []byte {
 	return b
 }
 
-// reuse names a library with a dylib command like c: the same kind, timestamp
-// and versions. Like ruby-macho it drops the extra fields of a dylib use command.
+// Like ruby-macho it drops the extra fields of a dylib use command.
 func (t *thin) reuse(c command, name string) []byte {
 	return t.serialize(commandPayload{cmd: c.cmd, header: dylibHeader, fixed: t.data[c.off+12 : c.off+24], str: name})
 }

@@ -612,8 +612,6 @@ func (t *thin) updateLinkedit(seg segmentInfo, finalSize uint64) error {
 	return nil
 }
 
-// Codesign replaces the signature with an ad-hoc one, as MachO.codesign! of
-// ruby-macho does and brew calls on Apple Silicon.
 func (f *File) Codesign() error {
 	if err := f.codesign(); err != nil {
 		if e, ok := errors.AsType[*Error](err); ok {

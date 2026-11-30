@@ -17,7 +17,6 @@ import (
 	"strings"
 )
 
-// Kind is one of brew's strategies.
 type Kind int
 
 const (
@@ -55,8 +54,7 @@ var (
 	volumeLabel   = regexp.MustCompile(`^   skipping: (.+)  volume label$`)
 )
 
-// Detect is UnpackStrategy.detect: the first strategy that can extract the
-// file, in brew's order, or Uncompressed.
+// Detect tries strategies in brew's order and falls back to Uncompressed.
 func Detect(ctx context.Context, file string) (Kind, error) {
 	f, err := os.Open(file)
 	if err != nil {
@@ -102,9 +100,7 @@ func listsEntries(ctx context.Context, file string) bool {
 	return err == nil && len(out) != 0
 }
 
-// Extract unpacks file into dest, which it creates, as
-// UnpackStrategy.detect(file).extract(to: dest). tempDir is where brew keeps
-// HOMEBREW_TEMP.
+// tempDir is brew's HOMEBREW_TEMP.
 func Extract(ctx context.Context, file, dest, tempDir string) error {
 	kind, err := Detect(ctx, file)
 	if err != nil {
@@ -155,7 +151,6 @@ func hasMagic(file string, magic []byte) bool {
 	return err == nil && bytes.Equal(head, magic)
 }
 
-// singleFileTools are the commands that decompress one file in place.
 var singleFileTools = map[Kind][]string{
 	Gzip:  {"gunzip", "-q", "-N", "--"},
 	Bzip2: {"bzip2", "-q", "-d"},

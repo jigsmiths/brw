@@ -104,8 +104,6 @@ func execCodesign(args ...string) ([]byte, error) {
 	return exec.Command("codesign", args...).CombinedOutput()
 }
 
-// SignFailures are what brew reports and goes on from: the install does not
-// fail because a file could not be signed.
 type SignFailures []string
 
 func (s SignFailures) Error() string { return strings.Join(s, "\n") }
@@ -156,8 +154,6 @@ func signAdhoc(root *fsx.Root, keg string, rels []string) error {
 	return nil
 }
 
-// signFile returns what brew reports when the file cannot be signed, and an
-// error for anything that is not about the file's contents.
 func signFile(root *fsx.Root, file string) (failure string, err error) {
 	data, err := root.ReadFile(file)
 	if err != nil {
@@ -169,7 +165,6 @@ func signFile(root *fsx.Root, file string) (failure string, err error) {
 	}
 	m, err := machoedit.Parse(abs, data)
 	if err != nil {
-		// MachO.codesign! names the file and what stopped it when it cannot open it.
 		return signFailure(abs, fmt.Sprintf("%s: signing failed: %s", abs, err)), nil
 	}
 	if err := m.Codesign(); err != nil {
