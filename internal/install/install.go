@@ -140,7 +140,13 @@ func (in *Installer) Install(ctx context.Context, plan *Plan) (results []Result,
 			sources[f.Name] = h
 			plan.Items[i].PkgVersion = withRevision(h.headVersion(), f.Revision)
 		case it.Build:
-			p, err := in.Fetcher.FetchSource(ctx, f.Name, it.PkgVersion, f.URLs.Stable.URL, f.URLs.Stable.Checksum)
+			var p string
+			var err error
+			if s := f.URLs.Stable; s.Strategy != "" {
+				p, err = in.Fetcher.FetchPrivateSource(ctx, s.Strategy, f.Name, it.PkgVersion, s.URL, s.Checksum)
+			} else {
+				p, err = in.Fetcher.FetchSource(ctx, f.Name, it.PkgVersion, s.URL, s.Checksum)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", f.FullName, err)
 			}

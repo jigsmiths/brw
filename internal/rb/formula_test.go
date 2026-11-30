@@ -144,7 +144,9 @@ func TestFormulaMatchesBrew(t *testing.T) {
 func TestLoadFormulaRefusesRubyItCannotTranslate(t *testing.T) {
 	asBrewHost(t, "brewuser")
 	for name, src := range map[string]string{
-		"tap-local Ruby":     "require_relative \"../lib/strategy\"\nclass Foo < Formula\n  url \"https://example.com/foo-1.0.tar.gz\"\nend\n",
+		"tap-local strategy": "require_relative \"../lib/strategy\"\nclass Foo < Formula\n  url \"https://example.com/foo-1.0.tar.gz\", using: MyStrategy\nend\n",
+		"Ruby outside lib":   "require_relative \"../cmd/x\"\nclass Foo < Formula\n  url \"https://example.com/foo-1.0.tar.gz\"\nend\n",
+		"strategy unloaded":  "class Foo < Formula\n  url \"https://github.com/o/r/archive/v1.tar.gz\", using: GitHubPrivateRepositoryDownloadStrategy\nend\n",
 		"globals":            "class Foo < Formula\n  $x = 1\nend\n",
 		"other superclasses": "class Foo < AwsFormula\n  url \"https://example.com/foo-1.0.tar.gz\"\nend\n",
 		"no url":             "class Foo < Formula\n  desc \"x\"\nend\n",
@@ -153,6 +155,58 @@ func TestLoadFormulaRefusesRubyItCannotTranslate(t *testing.T) {
 	} {
 		if _, err := LoadFormula([]byte(src), "foo", "arm64_golden_gate"); !errors.Is(err, ErrUnsupported) {
 			t.Errorf("%s: %v, want ErrUnsupported", name, err)
+		}
+	}
+}
+
+// The shape GoReleaser writes for a private repo, as hadriansecurity/tap/hactl has it.
+const privateReleaseFormula = `# typed: false
+# frozen_string_literal: true
+
+require_relative "../lib/custom_download_strategy.rb"
+class Hactl < Formula
+  desc "CLI"
+  homepage "https://example.com"
+  version "4.0.0"
+
+  on_macos do
+    if Hardware::CPU.arm?
+      url "https://github.com/o/hactl/releases/download/v4.0.0/hactl_Darwin_arm64.tar.gz", using: GitHubPrivateRepositoryReleaseDownloadStrategy
+      sha256 "e90725859932122afade8e6b8e86ef882cf953bbfb64e7922186e6f399283318"
+
+      define_method(:install) do
+        bin.install "hactl"
+      end
+    end
+  end
+end
+`
+
+func TestLoadFormulaKnowsATapsPrivateGitHubStrategies(t *testing.T) {
+	asBrewHost(t, "brewuser")
+	repo := "require_relative \"../lib/custom_download_strategy\"\nclass Foo < Formula\n  url \"https://github.com/o/r/archive/v1.tar.gz\", using: GitHubPrivateRepositoryDownloadStrategy\nend\n"
+	for src, want := range map[string]string{
+		privateReleaseFormula: "GitHubPrivateRepositoryReleaseDownloadStrategy",
+		repo:                  "GitHubPrivateRepositoryDownloadStrategy",
+	} {
+		f, err := LoadFormula([]byte(src), "hactl", "arm64_golden_gate")
+		if err != nil {
+			t.Fatalf("%s: %v", want, err)
+		}
+		if got := f.StableStrategy(); got != want {
+			t.Errorf("strategy %q, want %q", got, want)
+		}
+		b, err := json.Marshal(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var h struct {
+			URLs struct{ Stable map[string]any } `json:"urls"`
+		}
+		_ = json.Unmarshal(b, &h)
+		// brew's hash names a using: only when it is a symbol
+		if using, ok := h.URLs.Stable["using"]; !ok || using != nil {
+			t.Errorf("%s: using = %v, %v", want, using, ok)
 		}
 	}
 }
