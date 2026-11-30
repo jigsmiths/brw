@@ -2,12 +2,12 @@ package cask
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/jigsmiths/brw/internal/sudo"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 func (in *Installer) sameApp(ctx context.Context, source, target string) (bool, error) {
@@ -57,7 +57,5 @@ func (in *Installer) bundleVersion(ctx context.Context, plist string) (short, ve
 }
 
 func (in *Installer) errorf(format string, args ...any) {
-	if in.Warn != nil {
-		_, _ = fmt.Fprintf(in.Warn, "Error: "+format+"\n", args...)
-	}
+	ui.Errorf(in.Warn, format, args...)
 }

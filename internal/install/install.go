@@ -94,6 +94,8 @@ func (in *Installer) logf(format string, args ...any) {
 	}
 }
 
+func (in *Installer) warnf(format string, args ...any) { ui.Warningf(in.Log, format, args...) }
+
 // Install stops at the first failure unless KeepGoing is set; a link failure leaves the keg poured.
 func (in *Installer) Install(ctx context.Context, plan *Plan) (results []Result, err error) {
 	if len(plan.Items) == 0 {
@@ -334,7 +336,7 @@ func (in *Installer) postInstallContext(f *api.Formula, keg string) poststep.Con
 		repository = in.Prefix
 	}
 	policy := poststep.NewSandboxPolicy(in.Prefix, filepath.Dir(in.Fetcher.Dir), filepath.Join(home, "Library/Logs/Homebrew"), repository,
-		[]string{self, poststep.ChildCommand}, nil, false, func(m string) { _, _ = fmt.Fprintf(poststep.OrDiscard(in.Log), "Warning: %s\n", m) })
+		[]string{self, poststep.ChildCommand}, nil, false, func(m string) { in.warnf("%s", m) })
 	return poststep.Context{
 		Root: in.Root, Prefix: in.Prefix, Name: f.Name, Version: f.Versions.Stable, Keg: keg,
 		OS: goos, User: in.User, Log: in.Log, Err: poststep.OrDiscard(in.Log),

@@ -18,6 +18,7 @@ import (
 
 	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/sudo"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 type Context struct {
@@ -457,6 +458,8 @@ func (r *runner) logf(format string, args ...any) {
 	}
 }
 
+func (r *runner) warnf(format string, args ...any) { ui.Warningf(r.c.Log, format, args...) }
+
 func (r *runner) do(s step) error {
 	switch s.Type {
 	case "mkdir_p":
@@ -492,7 +495,7 @@ func (r *runner) do(s step) error {
 	case "write":
 		return r.write(s)
 	case "warn":
-		r.logf("Warning: %s", r.expand(s.Message))
+		r.warnf("%s", r.expand(s.Message))
 		return nil
 	case "set_permissions":
 		return r.setPermissions(s)

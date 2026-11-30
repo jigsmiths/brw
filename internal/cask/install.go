@@ -20,6 +20,7 @@ import (
 	"github.com/jigsmiths/brw/internal/platform"
 	"github.com/jigsmiths/brw/internal/poststep"
 	"github.com/jigsmiths/brw/internal/sudo"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 type Config struct {
@@ -82,9 +83,8 @@ func brewError(format string, args ...any) error {
 }
 
 func (in *Installer) warnf(format string, args ...any) {
-	if in.Warn != nil {
-		_, _ = fmt.Fprintf(in.Warn, "Warning: "+format+"\n", args...)
-	}
+	// The trailing newline keeps the blank line that follows messages ending in one.
+	ui.Warningf(in.Warn, format+"\n", args...)
 }
 
 func (in *Installer) Install(ctx context.Context, c api.Cask) error {

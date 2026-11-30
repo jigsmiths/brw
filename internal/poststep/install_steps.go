@@ -286,7 +286,7 @@ func (r *runner) appManagementGranted(app string) (bool, error) {
 		}
 	}
 	if sudo.EnvSet("HOMEBREW_NO_APP_MANAGEMENT_PERMISSIONS_PROMPT") {
-		r.logf("Warning: Your terminal does not have App Management permissions, so brw will delete and reinstall the app.\n" +
+		r.warnf("Your terminal does not have App Management permissions, so brw will delete and reinstall the app.\n" +
 			"This may result in some configurations (like notification settings or location in the Dock/Launchpad) being lost.\n" +
 			"To fix this, go to System Settings → Privacy & Security → App Management and add or enable your terminal.")
 	}

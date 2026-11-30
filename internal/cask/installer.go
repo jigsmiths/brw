@@ -151,8 +151,8 @@ func (in *Installer) runInstallers(ctx context.Context, token, staged string, st
 			in.warnf("Unknown arguments to installer -- %s (ignored). Running `brw update; brw cleanup` will likely fix it.",
 				rubySymbols(s.ignored))
 		}
-		if s.overridden && in.Warn != nil {
-			_, _ = fmt.Fprintf(in.Warn, "Error: Some arguments to installer will be ignored -- :%s (overridden).\n", rubySymbols(s.ignored))
+		if s.overridden {
+			in.errorf("Some arguments to installer will be ignored -- :%s (overridden).", rubySymbols(s.ignored))
 		}
 		in.logf("==> Running installer script '%s'", s.path)
 		exe, err := in.stagedExecutable(staged, s.path)
