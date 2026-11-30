@@ -3,7 +3,6 @@ package poststep
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -31,11 +30,6 @@ func (f *sandboxFixture) runSteps(cask bool) error {
 		f.ctx.Token = ""
 	}
 	return f.run(`[{"type":"touch","path":{"path":"/nowhere"}}]`)
-}
-
-func exists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }
 
 func TestDebugKeepsTheSandboxDirectoryOfAFailedFormulaStep(t *testing.T) {

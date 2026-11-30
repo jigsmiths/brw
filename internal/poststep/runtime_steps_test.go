@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -144,6 +145,68 @@ func TestConfigurePHPSetsUpPearAndOpcache(t *testing.T) {
 	f.mustRun(`[{"type":"configure_php"}]`)
 	if got := f.read("etc/php/8.4/conf.d/ext-opcache.ini"); !strings.Contains(got, "; hi\nzend_extension=\""+f.prefix) {
 		t.Errorf("ini = %q", got)
+	}
+}
+
+func TestBootstrapPyPyUnpacksWhateverTheResourceHolds(t *testing.T) {
+	for _, tc := range []struct{ name, setuptools, pip, tool string }{
+		{"bzip2 tar and zip", "pkg.tar.bz2", "pkg.zip", "unzip"},
+		{"xz tar and plain tar", "pkg.tar.xz", "pkg.tar", "xz"},
+		{"gzip tar", "pkg.tar.gz", "pkg.tar.gz", "tar"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := exec.LookPath(tc.tool); err != nil {
+				t.Skipf("%s is not installed", tc.tool)
+			}
+			f := newSudoFixture(t)
+			f.ctx.Name = "pypy3"
+			f.mkdir("Cellar/pkg/1.2.3-1/bin")
+			res := f.keg("libexec/post-install-resources")
+			if err := os.MkdirAll(res, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for pkg, fixture := range map[string]string{"setuptools": tc.setuptools, "pip": tc.pip} {
+				data, err := os.ReadFile(filepath.Join("..", "unpack", "testdata", fixture))
+				if err != nil {
+					t.Fatal(err)
+				}
+				// The name stays .tar.gz whatever the archive is.
+				if err := os.WriteFile(filepath.Join(res, pkg+".tar.gz"), data, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.mustRun(`[{"type":"bootstrap_pypy","abi_version":"3.10"}]`)
+			var dirs []string
+			for _, c := range f.ran("pypy3.10") {
+				if c.Args[0] == "-s" {
+					dirs = append(dirs, filepath.Base(c.Dir))
+				}
+			}
+			if !slices.Equal(dirs, []string{"pkg-1.0", "pkg-1.0"}) {
+				t.Errorf("setup.py ran in %v, want the one directory of each archive", dirs)
+			}
+		})
+	}
+}
+
+func TestBootstrapPyPyBuildsInTheTemporaryDirectoryWhenTheArchiveHasNoSingleFolder(t *testing.T) {
+	f := newSudoFixture(t)
+	f.ctx.Name = "pypy3"
+	f.mkdir("Cellar/pkg/1.2.3-1/bin")
+	res := f.keg("libexec/post-install-resources")
+	if err := os.MkdirAll(res, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, pkg := range []string{"setuptools", "pip"} {
+		if err := os.WriteFile(filepath.Join(res, pkg+".tar.gz"), gzTar(t, "setup.py", "x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.mustRun(`[{"type":"bootstrap_pypy","abi_version":"3.10"}]`)
+	for _, c := range f.ran("pypy3.10") {
+		if c.Args[0] == "-s" && !strings.HasPrefix(filepath.Base(c.Dir), "homebrew-pypy-") {
+			t.Errorf("setup.py ran in %s", c.Dir)
+		}
 	}
 }
 

@@ -1,7 +1,10 @@
 package relocate
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +15,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/machoedit"
 )
 
@@ -41,6 +45,7 @@ func rpath(path string) []byte {
 func macho(fileType uint32, cmds ...[]byte) string {
 	data := make([]byte, 0x1000)
 	le.PutUint32(data[0:], 0xfeedfacf)
+	le.PutUint32(data[4:], 0x0100000c) // arm64
 	le.PutUint32(data[12:], fileType)
 	le.PutUint32(data[16:], uint32(len(cmds)))
 	off := 32
@@ -83,7 +88,7 @@ func TestMachORelocatesNamesLikeBrew(t *testing.T) {
 		t.Errorf("modified = %v, want %v (a file with nothing to change is left out)", modified, want)
 	}
 
-	f, err := machoedit.Parse([]byte(read(t, dir, "lib/libjq.1.dylib")))
+	f, err := machoedit.Parse("libjq.1.dylib", []byte(read(t, dir, "lib/libjq.1.dylib")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +132,51 @@ func TestMachOKeepsModesAndHardLinks(t *testing.T) {
 	}
 }
 
+func TestMachORelocatesUniversalFilesWithMixedSlices(t *testing.T) {
+	fat, err := os.ReadFile(filepath.Join("..", "machoedit", "testdata", "fat_mixed.macho"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := machoedit.Parse("fat", fat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []func() error{
+		func() error {
+			return f.ChangeID("@@HOMEBREW_PREFIX@@/opt/x/lib/libx.dylib", machoedit.Options{Strict: true})
+		},
+		func() error {
+			return f.ChangeInstallName("/build/lib/libweak.dylib", "@@HOMEBREW_CELLAR@@/x/1.0/lib/libweak.dylib", machoedit.Options{Strict: true})
+		},
+		func() error {
+			return f.ChangeRpath("/build/rp", "@@HOMEBREW_PREFIX@@/lib", machoedit.Options{Strict: true})
+		},
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, dir := stage(t, map[string]string{"lib/libx.dylib": string(f.Bytes())})
+
+	modified, err := MachO(r, keg, []string{"lib/libx.dylib"}, loc)
+	if err != nil || !reflect.DeepEqual(modified, []string{"lib/libx.dylib"}) {
+		t.Fatalf("modified = %v, %v", modified, err)
+	}
+	got, err := machoedit.Parse("libx.dylib", []byte(read(t, dir, "lib/libx.dylib")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, _ := got.DylibID(); id != "/opt/brw/opt/x/lib/libx.dylib" {
+		t.Errorf("id = %q", id)
+	}
+	if want := []string{"/usr/lib/libSystem.B.dylib", "/opt/brw/Cellar/x/1.0/lib/libweak.dylib"}; !reflect.DeepEqual(got.Dylibs(), want) {
+		t.Errorf("dylibs = %q, want %q", got.Dylibs(), want)
+	}
+	if want := []string{"/opt/brw/lib", "/build/rp2"}; !reflect.DeepEqual(got.Rpaths(), want) {
+		t.Errorf("rpaths = %q, want %q", got.Rpaths(), want)
+	}
+}
+
 func TestMachORefusesWhatItCannotEdit(t *testing.T) {
 	good := macho(typeExecute, dylib(cmdLoad, "@@HOMEBREW_PREFIX@@/opt/x/lib/libx.dylib"))
 	r, dir := stage(t, map[string]string{
@@ -138,8 +188,8 @@ func TestMachORefusesWhatItCannotEdit(t *testing.T) {
 	if _, err := MachO(r, keg, []string{"text"}, loc); !errors.Is(err, machoedit.ErrNotMachO) {
 		t.Errorf("text file: %v, want ErrNotMachO", err)
 	}
-	if _, err := MachO(r, keg, []string{"fat"}, loc); !errors.Is(err, machoedit.ErrUnsupported) {
-		t.Errorf("universal file: %v, want ErrUnsupported", err)
+	if _, err := MachO(r, keg, []string{"fat"}, loc); !errors.Is(err, machoedit.ErrNotMachO) {
+		t.Errorf("universal header without architectures: %v, want ErrNotMachO", err)
 	}
 	// A failure stops the run, and the files handled before it stay relocated.
 	if _, err := MachO(r, keg, []string{"good", "text"}, loc); err == nil {
@@ -202,36 +252,97 @@ func (f *fakeCodesign) signed() []string {
 	return files
 }
 
-func TestCodesignAppleSiliconSignsEverythingInBatches(t *testing.T) {
-	f := &fakeCodesign{}
-	var files []string
-	for i := range 40 {
-		files = append(files, filepath.Join("/p", string(rune('a'+i%26)), string(rune('a'+i/26)), "f"))
+func stagedFixture(t *testing.T, names ...string) (*fsx.Root, string) {
+	t.Helper()
+	files := map[string]string{}
+	for _, name := range names {
+		data, err := os.ReadFile(filepath.Join("..", "machoedit", "testdata", name+".macho"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name+"/libfoo.dylib"] = string(data)
 	}
-	if err := codesign(files, true, f.run, nil); err != nil {
+	return stage(t, files)
+}
+
+func recordedSum(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "machoedit", "testdata", "expected.json"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	want := slices.Clone(files)
-	slices.Sort(want)
-	if got := f.signed(); !reflect.DeepEqual(got, want) {
-		t.Errorf("signed %d files, want all %d once", len(got), len(want))
+	var cases []struct {
+		Name   string `json:"name"`
+		Result struct {
+			SHA256 string `json:"sha256"`
+		} `json:"result"`
 	}
-	if len(f.calls) < 2 || len(f.calls) > 40 {
-		t.Errorf("%d codesign calls for 40 files; want a few batches", len(f.calls))
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range f.calls {
-		if !reflect.DeepEqual(c[:len(signFlags)], signFlags) {
-			t.Errorf("flags = %v, want %v", c[:len(signFlags)], signFlags)
+	for _, c := range cases {
+		if c.Name == name {
+			return c.Result.SHA256
 		}
-		if c[0] == "--verify" {
-			t.Error("Apple Silicon does not check first, the signature is always broken by the edit")
+	}
+	t.Fatalf("no recorded case %q", name)
+	return ""
+}
+
+func TestSignAdhocSignsLikeRubyMachoAndKeepsHardLinks(t *testing.T) {
+	r, dir := stagedFixture(t, "arm64", "fat", "x86_64_le64", "ppc64_be64")
+	alias := filepath.Join(dir, keg, "arm64", "alias.dylib")
+	if err := os.Link(filepath.Join(dir, keg, "arm64/libfoo.dylib"), alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Chmod(keg+"/fat/libfoo.dylib", 0o444); err != nil {
+		t.Fatal(err)
+	}
+	files := []string{"arm64/libfoo.dylib", "fat/libfoo.dylib", "x86_64_le64/libfoo.dylib", "ppc64_be64/libfoo.dylib"}
+	if err := signAdhoc(r, keg, files); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"arm64", "fat", "x86_64_le64", "ppc64_be64"} {
+		got := sha256.Sum256([]byte(read(t, dir, name+"/libfoo.dylib")))
+		if want := recordedSum(t, name+": sign"); hex.EncodeToString(got[:]) != want {
+			t.Errorf("%s: sha256 = %x, ruby-macho made %s", name, got, want)
 		}
+	}
+	if read(t, dir, "arm64/alias.dylib") != read(t, dir, "arm64/libfoo.dylib") {
+		t.Error("the other name of a hard linked file was not signed")
+	}
+	if fi, _ := os.Stat(filepath.Join(dir, keg, "fat/libfoo.dylib")); fi.Mode().Perm() != 0o444 {
+		t.Errorf("mode = %v, want the read-only mode back", fi.Mode().Perm())
+	}
+}
+
+func TestSignAdhocReportsFilesItCannotSignAndSignsTheRest(t *testing.T) {
+	r, dir := stagedFixture(t, "x86_64_tight", "arm64")
+	if err := r.WriteFile(keg+"/text", []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := signAdhoc(r, keg, []string{"x86_64_tight/libfoo.dylib", "text", "arm64/libfoo.dylib"})
+	var failures SignFailures
+	if !errors.As(err, &failures) || len(failures) != 2 {
+		t.Fatalf("err = %v, want two failures", err)
+	}
+	tight, text := filepath.Join(dir, keg, "x86_64_tight/libfoo.dylib"), filepath.Join(dir, keg, "text")
+	want := []string{
+		"Failed applying an ad-hoc signature to " + text + ":\n" + text + ": signing failed: Unrecognized Mach-O magic: 0x23212f62",
+		"Failed applying an ad-hoc signature to " + tight + ":\n" + tight + ": signing failed: Insertion at offset 304 is not valid",
+	}
+	if !reflect.DeepEqual([]string(failures), want) {
+		t.Errorf("failures = %q\nwant       %q", failures, want)
+	}
+	got := sha256.Sum256([]byte(read(t, dir, "arm64/libfoo.dylib")))
+	if hex.EncodeToString(got[:]) != recordedSum(t, "arm64: sign") {
+		t.Error("the file after the failures was not signed")
 	}
 }
 
 func TestCodesignIntelOnlySignsInvalidSignatures(t *testing.T) {
 	f := &fakeCodesign{invalid: map[string]bool{"/p/b": true, "/p/d": true}}
-	if err := codesign([]string{"/p/a", "/p/b", "/p/c", "/p/d"}, false, f.run, nil); err != nil {
+	if err := codesign([]string{"/p/a", "/p/b", "/p/c", "/p/d"}, f.run, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.signed(); !reflect.DeepEqual(got, []string{"/p/b", "/p/d"}) {
@@ -240,9 +351,10 @@ func TestCodesignIntelOnlySignsInvalidSignatures(t *testing.T) {
 }
 
 func TestCodesignRetriesOnAFreshInode(t *testing.T) {
-	f := &fakeCodesign{failing: map[string]int{"/p/a": 2, "/p/b": 9}}
+	f := &fakeCodesign{failing: map[string]int{"/p/a": 2, "/p/b": 9},
+		invalid: map[string]bool{"/p/a": true, "/p/b": true, "/p/c": true}}
 	var refreshed []string
-	err := codesign([]string{"/p/a", "/p/b", "/p/c"}, true, f.run, func(file string) error {
+	err := codesign([]string{"/p/a", "/p/b", "/p/c"}, f.run, func(file string) error {
 		refreshed = append(refreshed, file)
 		return nil
 	})
@@ -279,6 +391,9 @@ func TestSignStagedMakesFilesWritableAndRestoresThem(t *testing.T) {
 	var writable []bool
 	failures := 0 // bin/one fails in the batch and on its own, then signs after the new inode
 	run := func(args ...string) ([]byte, error) {
+		if args[0] == "--verify" {
+			return []byte("invalid signature"), errors.New("exit 1")
+		}
 		fails := false
 		for _, file := range args[len(signFlags):] {
 			fi, err := os.Stat(file)
@@ -296,7 +411,7 @@ func TestSignStagedMakesFilesWritableAndRestoresThem(t *testing.T) {
 		}
 		return nil, nil
 	}
-	if err := signStaged(r, keg, []string{"bin/one", "bin/two"}, true, run); err != nil {
+	if err := signStaged(r, keg, []string{"bin/one", "bin/two"}, run); err != nil {
 		t.Fatal(err)
 	}
 	if len(writable) == 0 || slices.Contains(writable, false) {
@@ -327,6 +442,9 @@ func TestSignStagedKeepsHardLinksWhenCodesignMakesANewInode(t *testing.T) {
 	}
 	// Apple's codesign writes a new file in place of the one it signs.
 	run := func(args ...string) ([]byte, error) {
+		if args[0] == "--verify" {
+			return []byte("invalid signature"), errors.New("exit 1")
+		}
 		for _, file := range args[len(signFlags):] {
 			data, err := os.ReadFile(file)
 			if err != nil {
@@ -342,7 +460,7 @@ func TestSignStagedKeepsHardLinksWhenCodesignMakesANewInode(t *testing.T) {
 		}
 		return nil, nil
 	}
-	if err := signStaged(r, keg, []string{"bin/fish"}, true, run); err != nil {
+	if err := signStaged(r, keg, []string{"bin/fish"}, run); err != nil {
 		t.Fatal(err)
 	}
 	a, _ := os.Stat(fish)
@@ -360,7 +478,7 @@ func TestSignStagedKeepsHardLinksWhenCodesignMakesANewInode(t *testing.T) {
 
 func TestCodesignNothingToDo(t *testing.T) {
 	f := &fakeCodesign{}
-	if err := codesign(nil, true, f.run, nil); err != nil || len(f.calls) != 0 {
+	if err := codesign(nil, f.run, nil); err != nil || len(f.calls) != 0 {
 		t.Errorf("calls = %v, %v", f.calls, err)
 	}
 }

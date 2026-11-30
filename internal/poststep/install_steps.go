@@ -19,7 +19,7 @@ import (
 const (
 	appManagementProbe = ".homebrew-write-test"
 	defaultGroup       = "staff"
-	codesignPath       = "codesign"
+	appleSilicon       = "arm64"
 	chownPath          = "chown"
 	touchPath          = "touch"
 	rmPath             = "rm"
@@ -27,8 +27,6 @@ const (
 	groupWrite         = 0o020
 	otherWrite         = 0o002
 )
-
-var codesignFlags = []string{"--sign", "-", "--force", "--preserve-metadata=entitlements,requirements,flags,runtime"}
 
 func (r *runner) runner() sudo.Runner {
 	if r.c.Sudo != nil {
@@ -148,11 +146,14 @@ func (r *runner) existingPaths(s step) ([]string, error) {
 }
 
 func (r *runner) moveContents(s step) error {
-	source, err := r.target(s.Source)
+	if s.Source == nil {
+		return missingKey("source")
+	}
+	source, err := r.resolve(*s.Source)
 	if err != nil {
 		return err
 	}
-	target, err := r.target(s.Target)
+	target, err := r.targetFor(s)
 	if err != nil {
 		return err
 	}
@@ -161,18 +162,15 @@ func (r *runner) moveContents(s step) error {
 	}
 	entries, err := os.ReadDir(source)
 	if err != nil {
-		return err
+		return rubyErr(err, "dir_initialize", source)
 	}
+	var children []string
 	for _, e := range entries {
-		child := filepath.Join(source, e.Name())
-		if child == target {
-			continue
-		}
-		if err := r.mvInto(child, target); err != nil {
-			return err
+		if child := filepath.Join(source, e.Name()); child != target {
+			children = append(children, child)
 		}
 	}
-	return nil
+	return r.fuMvEach(children, target, false)
 }
 
 func (r *runner) installGzippedExecutable(s step) error {
@@ -241,7 +239,7 @@ func (r *runner) setOwnership(s step) error {
 				"Then run this command again.\n", p)
 		}
 	}
-	r.logf("==> Changing ownership of paths required by %s...", r.c.Name)
+	r.logf("==> Changing ownership of paths required by %s...", r.subject())
 	var args []string
 	if !s.NonRecursive {
 		args = append(args, "-R")
@@ -327,32 +325,62 @@ func (r *runner) changeDylibID(s step) error {
 		}
 	}
 	id := r.expand(s.ID)
+	stat, err := os.Stat(file)
+	if err != nil || !stat.Mode().IsRegular() {
+		return fmt.Errorf("%s: no such file", file)
+	}
+	if file, err = editedFile(file); err != nil {
+		return err
+	}
 	return r.ensureWritable(file, func() error {
-		data, err := os.ReadFile(file)
+		m, err := r.openMachO(file)
 		if err != nil {
 			return err
 		}
-		m, err := machoedit.Parse(data)
-		if err != nil {
-			return fmt.Errorf("%s: %w", file, err)
-		}
-		if err := m.ChangeID(id); err != nil {
-			return fmt.Errorf("%s: %w", file, err)
-		}
-		fi, err := os.Stat(file)
-		if err != nil {
+		if err := m.ChangeID(id, machoedit.Options{Strict: true}); err != nil {
 			return err
 		}
-		if err := r.overwrite(file, m.Bytes(), fi.Mode().Perm()); err != nil {
+		if err := r.rewriteInPlace(file, m.Bytes()); err != nil {
 			return err
 		}
-		if r.c.GOARCH == "arm64" {
-			if err := r.runCommand(codesignPath, append(slices.Clone(codesignFlags), file)...); err != nil {
-				return fmt.Errorf("%s: signing failed!", file) //nolint:staticcheck // ruby-macho's message, shown to the user
-			}
+		if r.c.GOARCH != appleSilicon {
+			return nil
 		}
-		return nil
+		if m, err = r.openMachO(file); err != nil {
+			return err
+		}
+		if err := m.Codesign(); err != nil {
+			return err
+		}
+		return r.rewriteInPlace(file, m.Bytes())
 	})
+}
+
+func editedFile(path string) (string, error) {
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		return filepath.EvalSymlinks(path)
+	}
+	return path, nil
+}
+
+func (r *runner) openMachO(file string) (*machoedit.File, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	return machoedit.Parse(file, data)
+}
+
+func (r *runner) rewriteInPlace(abs string, data []byte) error {
+	if rel, ok := r.within(abs); ok {
+		return r.c.Root.Rewrite(rel, data)
+	}
+	f, err := os.OpenFile(abs, os.O_WRONLY|os.O_TRUNC, 0) //fsx:allow brew's File.binwrite of a path the step named
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	return errors.Join(err, f.Close())
 }
 
 func (r *runner) ensureWritable(file string, do func() error) (err error) {
@@ -479,18 +507,16 @@ func (r *runner) installSymlink(dir, source, name string) error {
 		return err
 	}
 	dest := filepath.Join(dir, name)
-	if err := r.removeAny(dest); err != nil {
-		return err
+	if isDir(dest) {
+		dest = filepath.Join(dest, filepath.Base(text))
 	}
-	return r.symlinkAt(text, dest)
+	r.rmF(dest)
+	return r.fileSymlink(text, dest)
 }
 
 func (r *runner) atomicWrite(file, content string) error {
 	if err := r.mkdirAll(filepath.Dir(file)); err != nil {
 		return err
 	}
-	if err := r.removeAny(file); err != nil {
-		return err
-	}
-	return r.writeFile(file, []byte(content), fileMode)
+	return r.atomicWriteFile(file, []byte(content))
 }

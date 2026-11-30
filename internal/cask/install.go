@@ -62,6 +62,7 @@ type Installer struct {
 	upgrading              bool
 	reopen                 []string
 	warnedSandbox          bool
+	life                   *lifecycle
 
 	sandboxWarnings []string
 
@@ -101,7 +102,11 @@ func (in *Installer) InstallAsDependency(ctx context.Context, c api.Cask) error 
 	return in.install(ctx, c, false)
 }
 
-func (in *Installer) install(ctx context.Context, c api.Cask, onRequest bool) (err error) {
+func (in *Installer) install(ctx context.Context, c api.Cask, onRequest bool) error {
+	return in.withLifecycle(c.Token, rubyStrings(c.Names), func() error { return in.installCask(ctx, c, onRequest) })
+}
+
+func (in *Installer) installCask(ctx context.Context, c api.Cask, onRequest bool) (err error) {
 	p, links, file, err := in.prepare(ctx, c, nil)
 	if err != nil {
 		return err
@@ -175,7 +180,7 @@ func (in *Installer) installArtifacts(ctx context.Context, c api.Cask, p install
 	if err := in.writeCaskfile(c); err != nil {
 		return err
 	}
-	if err := in.runSteps(ctx, "preflight_steps", c.Token, c.Version, staged, p.preflight); err != nil {
+	if err := in.runSteps(ctx, c.Token, c.Version, staged, p.preflight); err != nil {
 		return err
 	}
 	if err := in.runInstallers(ctx, c.Token, staged, p.installers); err != nil {
@@ -215,7 +220,7 @@ func (in *Installer) installArtifacts(ctx context.Context, c api.Cask, p install
 			return fmt.Errorf("%s: %w", c.Token, err)
 		}
 	}
-	if err := in.runSteps(ctx, "postflight_steps", c.Token, c.Version, staged, p.postflight); err != nil {
+	if err := in.runSteps(ctx, c.Token, c.Version, staged, p.postflight); err != nil {
 		return err
 	}
 	return in.writeConfig(c)

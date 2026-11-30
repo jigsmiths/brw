@@ -388,7 +388,7 @@ func (in *Installer) build(ctx context.Context, it Item, fetched buildSource) (r
 		if err != nil {
 			return Result{}, err
 		}
-		if err := relocate.Codesign(in.Root, keg, fixed); err != nil {
+		if err := in.reportSigning(relocate.Codesign(in.Root, keg, fixed)); err != nil {
 			return Result{}, err
 		}
 	}

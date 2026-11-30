@@ -684,6 +684,35 @@ func TestReplaceInStaging(t *testing.T) {
 	}
 }
 
+func TestRewriteKeepsHardLinksOfAnInstalledFile(t *testing.T) {
+	r, dir, journal := newRoot(t)
+	one, two := "Cellar/jq/1.0/lib/libjq.dylib", "Cellar/jq/1.0/lib/libjq.1.dylib"
+	if err := r.WriteFile(one, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Link(one, two); err != nil {
+		t.Fatal(err)
+	}
+	journal.Reset()
+	if err := r.Rewrite(one, []byte("new contents")); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{one, two} {
+		if got, err := os.ReadFile(filepath.Join(dir, p)); err != nil || string(got) != "new contents" {
+			t.Errorf("%s = %q, %v", p, got, err)
+		}
+	}
+	if got := journal.String(); got != "rewrite "+one+"\n" {
+		t.Errorf("journal = %q", got)
+	}
+	if err := r.Rewrite("Cellar/jq/1.0/missing", nil); err == nil {
+		t.Error("Rewrite created a file")
+	}
+	if err := r.Rewrite("../out", nil); err == nil {
+		t.Error("Rewrite left the root")
+	}
+}
+
 func TestReplaceRefusesAnythingElse(t *testing.T) {
 	r, dir, _ := newRoot(t)
 	if err := r.WriteFile("Cellar/jq/1.0/bin/jq", []byte("live"), 0o755); err != nil {
