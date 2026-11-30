@@ -161,8 +161,8 @@ func TestListPinned(t *testing.T) {
 			t.Errorf("list %s = %q, %v; want %q", args, out, err, want)
 		}
 	}
-	if _, err := runCmd(t, e, "list", "-prefix", prefix, "--pinned", "app"); err == nil {
-		t.Error("names are not supported with --pinned yet")
+	if out, err := runCmd(t, e, "list", "-prefix", prefix, "--pinned", "app"); err != nil || out != "app\n" {
+		t.Errorf("list --pinned app = %q, %v", out, err)
 	}
 }
 
