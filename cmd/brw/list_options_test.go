@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -75,13 +76,29 @@ func TestListLsFlagsOrderAndKinds(t *testing.T) {
 		{[]string{"-r", "-t", "--formula"}, "alpha\nbeta\ngamma\ndelta\neps\n"},
 		{[]string{"-1", "-r", "-t", "--formulae"}, "alpha\nbeta\ngamma\ndelta\neps\n"},
 		{[]string{"-1q"}, formulae + "slack\n"},
-		// Alone, brew hands ls the flags as typed, so the last of -1 and -l wins.
-		{[]string{"-l", "-1"}, formulae + "slack\n"},
-		{[]string{"-l1"}, formulae + "slack\n"},
-		{[]string{"-l", "-1", "--cask"}, "slack\n"},
 	} {
 		got, stderr, status := listExact(t, nil, prefix, tt.args...)
 		if got != tt.want || stderr != "" || status != 0 {
+			t.Errorf("list %v = %q, stderr %q, status %d; want %q", tt.args, got, stderr, status, tt.want)
+		}
+	}
+}
+
+// Alone, brew hands ls the flags as typed. BSD ls lets a later -1 undo -l, GNU ls keeps the long format.
+func TestListLsFlagsAreNotReordered(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("needs BSD ls, where a later -1 overrides -l")
+	}
+	prefix := optionsPrefix(t)
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-l", "-1"}, "alpha\nbeta\ndelta\neps\ngamma\nslack\n"},
+		{[]string{"-l1"}, "alpha\nbeta\ndelta\neps\ngamma\nslack\n"},
+		{[]string{"-l", "-1", "--cask"}, "slack\n"},
+	} {
+		if got, stderr, status := listExact(t, nil, prefix, tt.args...); got != tt.want || stderr != "" || status != 0 {
 			t.Errorf("list %v = %q, stderr %q, status %d; want %q", tt.args, got, stderr, status, tt.want)
 		}
 	}
