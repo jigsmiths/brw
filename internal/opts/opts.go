@@ -76,7 +76,7 @@ func (s *Set) String(name, value, usage string) *string {
 	return p
 }
 
-// OptionalStringVar takes a value only as --name=VALUE; a bare --name sets bare. Visit tells whether it was passed.
+// OptionalStringVar takes a value only as --name=VALUE; a bare --name stores bare.
 func (s *Set) OptionalStringVar(p *string, name, bare, usage string) {
 	s.add(&option{name: name, usage: usage, kind: kindOptional, target: p, bare: bare, set: func(v string) { *p = v }})
 }
