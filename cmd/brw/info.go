@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/jigsmiths/brw/internal/api"
@@ -20,26 +21,45 @@ import (
 func infoCommand(e *env, args []string) error {
 	fs := newFlagSet(e, "info")
 	prefix := prefixFlag(e, fs)
-	asJSON := fs.Bool("json", false, "print JSON")
+	jsonVer := jsonFlag(fs, "v1")
+	installed := fs.Bool("installed", false, "print every installed formula (with --json)")
 	kinds := kindFlags(fs)
 	names, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(names) == 0 {
-		return errors.New("usage: brw info [--formula|--cask] [--json] NAME [NAME ...]")
+	asJSON, err := jsonVer()
+	if err != nil {
+		return err
 	}
 	formulaOnly, caskOnly, err := kinds()
 	if err != nil {
 		return err
+	}
+	if asJSON == jsonV1 {
+		if caskOnly {
+			return helpUsage{"info", "Cannot specify `--cask` when using `--json=v1`!"}
+		}
+		formulaOnly = true
+	}
+	if *installed && asJSON == jsonOff {
+		return errors.New("info --installed without --json is not supported yet")
+	}
+	if len(names) == 0 && !*installed {
+		return errors.New("usage: brw info [--formula|--cask] [--json[=v1|v2]] [--installed] NAME [NAME ...]")
 	}
 	ctx := context.Background()
 	kegs, err := e.kegs(*prefix)
 	if err != nil {
 		return err
 	}
+	if *installed {
+		if names, err = e.installedInfoNames(*prefix, kegs, asJSON == jsonV2 && !formulaOnly); err != nil {
+			return err
+		}
+	}
 
-	found, err := e.lookupInfoItems(ctx, *prefix, kegs, names, formulaOnly, caskOnly)
+	found, err := e.lookupInfoItems(ctx, *prefix, kegs, names, formulaOnly, caskOnly, asJSON != jsonOff)
 	if err != nil {
 		return err
 	}
@@ -63,11 +83,11 @@ func infoCommand(e *env, args []string) error {
 			}}
 	}
 
-	if *asJSON {
+	if asJSON != jsonOff {
 		if len(formulae) < len(found.items) {
-			return errors.New("info --json for casks is not supported yet")
+			return errCaskJSON
 		}
-		return writeInfoJSON(e.out, found.client, formulae, env)
+		return writeInfoJSON(e.out, found.client, formulae, env, asJSON)
 	}
 
 	var caskEnv info.CaskEnv
@@ -97,6 +117,26 @@ func infoCommand(e *env, args []string) error {
 	return err
 }
 
+var errCaskJSON = errors.New("info --json for casks is not supported yet")
+
+func (e *env) installedInfoNames(prefix string, kegs []cellar.Keg, withCasks bool) ([]string, error) {
+	if withCasks {
+		casks, err := caskroom.Installed(prefix)
+		if err != nil {
+			return nil, err
+		}
+		if len(casks) > 0 {
+			return nil, errCaskJSON
+		}
+	}
+	var names []string
+	for _, k := range kegs {
+		names = append(names, k.Name)
+	}
+	slices.Sort(names)
+	return slices.Compact(names), nil
+}
+
 type infoItem struct {
 	formula *api.Formula
 	shadows string
@@ -110,7 +150,7 @@ type infoLookup struct {
 	casks  *api.CaskIndex
 }
 
-func (e *env) lookupInfoItems(ctx context.Context, prefix string, kegs []cellar.Keg, names []string, formulaOnly, caskOnly bool) (infoLookup, error) {
+func (e *env) lookupInfoItems(ctx context.Context, prefix string, kegs []cellar.Keg, names []string, formulaOnly, caskOnly, forJSON bool) (infoLookup, error) {
 	var l infoLookup
 	var err error
 	if !caskOnly {
@@ -164,6 +204,10 @@ func (e *env) lookupInfoItems(ctx context.Context, prefix string, kegs []cellar.
 			}
 		}
 		switch {
+		case forJSON && caskOnly:
+			return l, caskUnavailable(name)
+		case forJSON:
+			return l, unavailableFormula{name: name, hint: e.formulaHint(locations{prefix: prefix}, l.idx, name), wording: formulaOnlyMessage}
 		case formulaOnly:
 			return l, fmt.Errorf("no available formula with the name %q", name)
 		case caskOnly:
@@ -174,7 +218,7 @@ func (e *env) lookupInfoItems(ctx context.Context, prefix string, kegs []cellar.
 	return l, nil
 }
 
-func writeInfoJSON(w io.Writer, client *api.Client, formulae []*api.Formula, env info.Env) error {
+func writeInfoJSON(w io.Writer, client *api.Client, formulae []*api.Formula, env info.Env, version jsonVersion) error {
 	entries := []json.RawMessage{}
 	for _, f := range formulae {
 		raw, ok := env.Index.TapRaw(f.FullName)
@@ -193,6 +237,9 @@ func writeInfoJSON(w io.Writer, client *api.Client, formulae []*api.Formula, env
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
+	if version == jsonV1 {
+		return enc.Encode(entries)
+	}
 	return enc.Encode(struct {
 		Formulae []json.RawMessage `json:"formulae"`
 		Casks    []struct{}        `json:"casks"`

@@ -94,6 +94,36 @@ func TestHelpStopsParsing(t *testing.T) {
 	}
 }
 
+func TestOptionalValue(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		value string
+		seen  bool
+		pos   []string
+	}{
+		{"absent", []string{"a"}, "", false, []string{"a"}},
+		{"bare", []string{"--json"}, "bare", true, nil},
+		{"equals", []string{"--json=v2"}, "v2", true, nil},
+		{"single dash", []string{"-json=v2"}, "v2", true, nil},
+		{"empty value", []string{"--json="}, "", true, nil},
+		{"never takes the next argument", []string{"--json", "v2"}, "bare", true, []string{"v2"}},
+		{"last wins", []string{"--json=v1", "--json=v2"}, "v2", true, nil},
+		{"unique prefix", []string{"--js"}, "bare", true, nil},
+	}
+	for _, tt := range tests {
+		p := newParsed()
+		var value string
+		p.set.OptionalStringVar(&value, "json", "bare", "json")
+		pos, err := p.set.Parse(tt.args)
+		var seen bool
+		p.set.Visit(func(name string) { seen = seen || name == "json" })
+		if err != nil || value != tt.value || seen != tt.seen || !reflect.DeepEqual(pos, tt.pos) {
+			t.Errorf("%s: Parse(%q) = %q, %v, value %q, seen %v", tt.name, tt.args, pos, err, value, seen)
+		}
+	}
+}
+
 func TestVisitReportsPassedOptionsInOrder(t *testing.T) {
 	p := newParsed()
 	if _, err := p.set.Parse([]string{"-n", "--prefix=/x", "--force"}); err != nil {
