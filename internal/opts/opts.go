@@ -18,6 +18,7 @@ type kind int
 const (
 	kindSwitch kind = iota
 	kindValue
+	kindOptional
 )
 
 type option struct {
@@ -26,6 +27,7 @@ type option struct {
 	kind   kind
 	target any
 	set    func(value string)
+	bare   string
 }
 
 type Set struct {
@@ -72,6 +74,11 @@ func (s *Set) String(name, value, usage string) *string {
 	p := new(string)
 	s.StringVar(p, name, value, usage)
 	return p
+}
+
+// OptionalStringVar takes a value only as --name=VALUE; a bare --name sets bare. Visit tells whether it was passed.
+func (s *Set) OptionalStringVar(p *string, name, bare, usage string) {
+	s.add(&option{name: name, usage: usage, kind: kindOptional, target: p, bare: bare, set: func(v string) { *p = v }})
 }
 
 func (s *Set) add(o *option) {
@@ -173,6 +180,8 @@ func (s *Set) take(o *option, token, value string, hasValue bool, args []string,
 		}
 		i++
 		value = args[i]
+	case o.kind == kindOptional && !hasValue:
+		value = o.bare
 	}
 	return i, s.apply(o, value)
 }
@@ -184,8 +193,8 @@ func (s *Set) cluster(token string, args []string, i int) (int, error) {
 		if o == nil {
 			return i, fmt.Errorf("invalid option: -%s", letters[j:j+1])
 		}
-		if o.kind == kindSwitch {
-			if err := s.apply(o, ""); err != nil {
+		if o.kind == kindSwitch || o.kind == kindOptional {
+			if err := s.apply(o, o.bare); err != nil {
 				return i, err
 			}
 			continue

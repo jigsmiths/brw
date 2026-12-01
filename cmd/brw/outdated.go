@@ -32,7 +32,7 @@ type outdatedJSON struct {
 func outdatedCommand(e *env, args []string) error {
 	fs := newFlagSet(e, "outdated")
 	prefix := prefixFlag(e, fs)
-	asJSON := fs.Bool("json", false, "print JSON")
+	jsonVer := jsonFlag(fs, "v2")
 	fetchHead := fs.Bool("fetch-HEAD", false, "fetch each HEAD formula's repository to see whether it is outdated")
 	kinds := kindFlags(fs)
 	var o outdated.CaskOptions
@@ -43,6 +43,13 @@ func outdatedCommand(e *env, args []string) error {
 		return err
 	} else if len(pos) != 0 {
 		return errors.New("usage: brw outdated [--formula|--cask] [--fetch-HEAD] [--greedy] [--json] [--quiet] [--verbose]")
+	}
+	asJSON, err := jsonVer()
+	if err != nil {
+		return err
+	}
+	if asJSON == jsonV1 {
+		return brewError("`brw outdated --json=v1` is no longer supported. Use brw outdated --json=v2 instead.")
 	}
 	formulaOnly, caskOnly, err := kinds()
 	if err != nil {
@@ -70,7 +77,7 @@ func outdatedCommand(e *env, args []string) error {
 		return caskErr
 	}
 
-	if *asJSON {
+	if asJSON == jsonV2 {
 		doc := struct {
 			Formulae []outdatedJSON `json:"formulae"`
 			Casks    []outdatedJSON `json:"casks"`

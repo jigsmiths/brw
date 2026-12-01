@@ -483,7 +483,7 @@ func TestInfoCasks(t *testing.T) {
 		"--cask jq":           `no available cask with the name "jq"`,
 		"--formula slack":     `no available formula with the name "slack"`,
 		"nosuchthing":         `no available formula or cask with the name "nosuchthing"`,
-		"--json slack":        "info --json for casks is not supported yet",
+		"--json=v2 slack":     "info --json for casks is not supported yet",
 		"--formula --cask jq": "--formula and --cask are mutually exclusive",
 	} {
 		if _, err := info(strings.Fields(args)...); err == nil || err.Error() != want {
@@ -505,7 +505,7 @@ func TestInfoJSON(t *testing.T) {
 	prefix := prefixWith(t, map[string]string{"jq@1.8.2": "jq"})
 	linkKeg(t, prefix, "jq", "1.8.2")
 	e := &env{host: linux, client: apiServer(t)}
-	got, err := runCmd(t, e, "info", "--json", "jq", "-prefix", prefix)
+	got, err := runCmd(t, e, "info", "--json=v2", "jq", "-prefix", prefix)
 	if err != nil {
 		t.Fatal(err)
 	}

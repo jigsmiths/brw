@@ -416,7 +416,7 @@ func TestConformanceInfoJSON(t *testing.T) {
 	if !ok {
 		t.Fatal("brew info failed")
 	}
-	gotOut, err := runCmd(t, e, "info", append([]string{"--formula", "--json"}, names...)...)
+	gotOut, err := runCmd(t, e, "info", append([]string{"--formula", "--json=v2"}, names...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

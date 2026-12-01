@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/jigsmiths/brw/internal/opts"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 type flagSet struct {
@@ -32,6 +34,41 @@ func parse(fs *flagSet, args []string) ([]string, error) {
 	}
 	fs.e.quiet, fs.e.verbose, fs.e.debug = fs.Universal.Quiet, fs.Universal.Verbose, fs.Universal.Debug
 	return pos, nil
+}
+
+type jsonVersion int
+
+const (
+	jsonOff jsonVersion = iota
+	jsonV1
+	jsonV2
+)
+
+type helpUsage struct{ cmd, msg string }
+
+func (e helpUsage) Error() string { return "Invalid usage: " + e.msg }
+func (e helpUsage) report(w io.Writer) {
+	text, _ := helpFor(e.cmd)
+	_, _ = io.WriteString(w, text+"\n")
+	ui.Error(w, e)
+}
+
+func jsonFlag(fs *flagSet, bare string) func() (jsonVersion, error) {
+	var value string
+	fs.OptionalStringVar(&value, "json", bare, "print JSON")
+	return func() (jsonVersion, error) {
+		var passed bool
+		fs.Visit(func(name string) { passed = passed || name == "json" })
+		switch {
+		case !passed:
+			return jsonOff, nil
+		case value == "v1":
+			return jsonV1, nil
+		case value == "v2":
+			return jsonV2, nil
+		}
+		return jsonOff, helpUsage{fs.name, "invalid JSON version: " + value}
+	}
 }
 
 func prefixFlag(e *env, fs *flagSet) *string {
