@@ -45,7 +45,7 @@ func listOption(name string) string {
 	return "--" + name
 }
 
-// listConflictPairs are brew's conflicts for list in the order it declares them, the first match is the one reported.
+// Brew's declaration order; the first conflict that matches is the one reported.
 func listConflictPairs() [][2]string {
 	pairs := [][2]string{{"--formula", "--cask"}, {"--multiple", "--cask"}, {"--pinned", "--multiple"}}
 	for _, f := range listFilters {
