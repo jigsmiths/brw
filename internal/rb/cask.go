@@ -52,6 +52,7 @@ func LoadCask(src []byte, tag string) (api.Cask, error) {
 	if err := json.Unmarshal(b, &out); err != nil {
 		return api.Cask{}, fmt.Errorf("%w: %w", ErrUnsupported, err)
 	}
+	out.SetRaw(b)
 	return out, nil
 }
 
@@ -193,6 +194,9 @@ type caskB struct {
 	rosetta   bool
 	artifacts []artifact
 	rename    []value
+
+	skipLivecheck, noAutobump bool
+	noAutobumpMessage         value
 
 	deprecated, disabled                   bool
 	deprecationDate, disableDate           value
@@ -673,7 +677,16 @@ func (b *caskB) call(in *interp, s *scope, c *callN, args []value, kw *hash) (va
 		h.put("from", args[0])
 		h.put("to", args[1])
 		b.rename = append(b.rename, h)
-	case "livecheck", "no_autobump!":
+	case "livecheck":
+		b.skipLivecheck = c.block != nil && slices.ContainsFunc(c.block.body, func(n node) bool {
+			call, ok := n.(*callN)
+			return ok && call.recv == nil && call.name == "skip"
+		})
+	case "no_autobump!":
+		b.noAutobump = true
+		if v, ok := kwGet(kw, "because").(rstr); ok {
+			b.noAutobumpMessage = v
+		}
 	case "token":
 		return rstr(b.token), true
 	case "cask":
@@ -1043,6 +1056,9 @@ func (b *caskB) hash(brew bool) *hash {
 		langs = append(langs, lb.codes...)
 	}
 	h.put("languages", strs(langs))
+	h.put("autobump", rbool(!b.noAutobump))
+	h.put("no_autobump_message", b.noAutobumpMessage)
+	h.put("skip_livecheck", rbool(b.skipLivecheck))
 	return h
 }
 

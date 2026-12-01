@@ -53,21 +53,39 @@ func infoCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
+	var caskNames []string
 	if *installed {
-		if names, err = e.installedInfoNames(*prefix, kegs, asJSON == jsonV2 && !formulaOnly); err != nil {
-			return err
+		names = nil
+		if !caskOnly {
+			names = installedFormulaNames(kegs)
+		}
+		if asJSON == jsonV2 && !formulaOnly {
+			if caskNames, err = installedCaskNames(*prefix); err != nil {
+				return err
+			}
 		}
 	}
 
-	found, err := e.lookupInfoItems(ctx, *prefix, kegs, names, formulaOnly, caskOnly, asJSON != jsonOff)
+	found, err := e.lookupInfoItems(ctx, *prefix, kegs, names, formulaOnly || *installed, caskOnly, asJSON != jsonOff)
 	if err != nil {
 		return err
 	}
+	if len(caskNames) > 0 {
+		installedCasks, err := e.lookupInfoItems(ctx, *prefix, kegs, caskNames, false, true, true)
+		if err != nil {
+			return err
+		}
+		found.items = append(found.items, installedCasks.items...)
+		found.casks = installedCasks.casks
+	}
 
 	var formulae []*api.Formula
+	var casks []*api.Cask
 	for _, it := range found.items {
 		if it.formula != nil {
 			formulae = append(formulae, it.formula)
+		} else {
+			casks = append(casks, it.cask)
 		}
 	}
 	var env info.Env
@@ -83,18 +101,14 @@ func infoCommand(e *env, args []string) error {
 			}}
 	}
 
-	if asJSON != jsonOff {
-		if len(formulae) < len(found.items) {
-			return errCaskJSON
-		}
-		return writeInfoJSON(e.out, found.client, formulae, env, asJSON)
-	}
-
 	var caskEnv info.CaskEnv
 	if found.casks != nil {
 		if caskEnv, err = e.caskInfoEnv(*prefix, found.casks, kegs); err != nil {
 			return err
 		}
+	}
+	if asJSON != jsonOff {
+		return writeInfoJSON(e.out, found.client, formulae, casks, env, caskEnv, asJSON)
 	}
 
 	var b strings.Builder
@@ -117,24 +131,30 @@ func infoCommand(e *env, args []string) error {
 	return err
 }
 
-var errCaskJSON = errors.New("info --json for casks is not supported yet")
-
-func (e *env) installedInfoNames(prefix string, kegs []cellar.Keg, withCasks bool) ([]string, error) {
-	if withCasks {
-		casks, err := caskroom.Installed(prefix)
-		if err != nil {
-			return nil, err
-		}
-		if len(casks) > 0 {
-			return nil, errCaskJSON
-		}
-	}
+func installedFormulaNames(kegs []cellar.Keg) []string {
 	var names []string
 	for _, k := range kegs {
 		names = append(names, k.Name)
 	}
 	slices.Sort(names)
-	return slices.Compact(names), nil
+	return slices.Compact(names)
+}
+
+func installedCaskNames(prefix string) ([]string, error) {
+	casks, err := caskroom.Installed(prefix)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, c := range casks {
+		if c.Tap == "" || c.Tap == coreCaskTap {
+			names = append(names, c.Token)
+		} else {
+			names = append(names, c.Tap+"/"+c.Token)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
 }
 
 type infoItem struct {
@@ -218,8 +238,16 @@ func (e *env) lookupInfoItems(ctx context.Context, prefix string, kegs []cellar.
 	return l, nil
 }
 
-func writeInfoJSON(w io.Writer, client *api.Client, formulae []*api.Formula, env info.Env, version jsonVersion) error {
+func writeInfoJSON(w io.Writer, client *api.Client, formulae []*api.Formula, casks []*api.Cask, env info.Env, caskEnv info.CaskEnv, version jsonVersion) error {
 	entries := []json.RawMessage{}
+	caskEntries := []json.RawMessage{}
+	for _, c := range casks {
+		entry, err := info.CaskJSON(c, caskEnv)
+		if err != nil {
+			return err
+		}
+		caskEntries = append(caskEntries, entry)
+	}
 	for _, f := range formulae {
 		raw, ok := env.Index.TapRaw(f.FullName)
 		if !ok {
@@ -242,8 +270,8 @@ func writeInfoJSON(w io.Writer, client *api.Client, formulae []*api.Formula, env
 	}
 	return enc.Encode(struct {
 		Formulae []json.RawMessage `json:"formulae"`
-		Casks    []struct{}        `json:"casks"`
-	}{entries, []struct{}{}})
+		Casks    []json.RawMessage `json:"casks"`
+	}{entries, caskEntries})
 }
 
 func (e *env) caskInfoEnv(prefix string, casks *api.CaskIndex, kegs []cellar.Keg) (info.CaskEnv, error) {

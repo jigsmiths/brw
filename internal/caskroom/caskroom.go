@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 type Cask struct {
@@ -18,6 +19,15 @@ type Cask struct {
 	Caskfile  string
 	Tap       string
 	OnRequest bool
+	Stamp     string
+}
+
+const stampLayout = "20060102150405.000"
+
+// InstalledTime is what brew reports: the stamp, which brew writes in UTC, read as local time.
+func (c Cask) InstalledTime() (int64, bool) {
+	t, err := time.ParseInLocation(stampLayout, c.Stamp, time.Local)
+	return t.Unix(), err == nil
 }
 
 func dir(prefix string) string { return filepath.Join(prefix, "Caskroom") }
@@ -71,7 +81,7 @@ func installed(prefix, token string) (Cask, bool, error) {
 	for _, ext := range []string{".json", ".rb"} {
 		file := filepath.Join(meta, version, stamp, "Casks", token+ext)
 		if _, err := os.Stat(file); err == nil {
-			c := Cask{Token: token, Version: version, Caskfile: file}
+			c := Cask{Token: token, Version: version, Caskfile: file, Stamp: stamp}
 			c.Tap, c.OnRequest = readReceipt(meta)
 			return c, true, nil
 		}

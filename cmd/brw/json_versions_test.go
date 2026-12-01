@@ -79,19 +79,6 @@ func TestInfoJSONInstalled(t *testing.T) {
 	}
 }
 
-func TestInfoJSONInstalledCasksNotSupported(t *testing.T) {
-	prefix := prefixWith(t, map[string]string{"jq@1.8.2": "jq"})
-	installCask(t, prefix, "slack", "4.53.292", "homebrew/cask")
-	e := &env{host: mac, client: apiServer(t)}
-	got := runJSON(t, e, "info", "-prefix", prefix, "--json=v2", "--installed")
-	if got.status != 1 || got.stdout != "" || !strings.Contains(got.stderr, "not supported yet") {
-		t.Errorf("= %+v", got)
-	}
-	if got := runJSON(t, e, "info", "-prefix", prefix, "--json=v2", "--cask", "slack"); got.status != 1 || got.stdout != "" || !strings.Contains(got.stderr, "not supported yet") {
-		t.Errorf("--cask = %+v", got)
-	}
-}
-
 func TestInfoJSONErrors(t *testing.T) {
 	prefix := prefixWith(t, map[string]string{"jq@1.8.2": "jq"})
 	e := &env{host: linux, client: apiServer(t)}
