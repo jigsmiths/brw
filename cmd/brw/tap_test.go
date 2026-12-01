@@ -332,7 +332,7 @@ func TestUpgradeListsUntrustedTapsItSkips(t *testing.T) {
 	if _, err := runCmd(t, e, "update", "-prefix", prefix); err != nil {
 		t.Fatal(err)
 	}
-	out, err := runCmd(t, e, "upgrade", "-prefix", prefix)
+	out, err := runCmd(t, e, "upgrade", "-prefix", prefix, "-y")
 	want := "==> Upgrading 1 outdated package:\napp 1.0 -> 2.0\n==> Skipping other/tap because it is not trusted\n"
 	if err != nil || !strings.HasPrefix(out, want) {
 		t.Errorf("out = %q, err = %v\nwant it to start with %q", out, err, want)

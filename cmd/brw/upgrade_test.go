@@ -4,13 +4,20 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jigsmiths/brw/internal/api"
+	"github.com/jigsmiths/brw/internal/debrew"
 	"github.com/jigsmiths/brw/internal/install"
 	"github.com/jigsmiths/brw/internal/install/installtest"
 	"github.com/jigsmiths/brw/internal/outdated"
@@ -627,7 +634,7 @@ func TestUpgradeReportsAFailedFetchAfterTheProgressLines(t *testing.T) {
 	e, _ = s.env()
 	var terminal bytes.Buffer
 	e.out, e.err, e.tty = &terminal, &terminal, true
-	if err := run(e, "upgrade", []string{"-prefix", prefix}); err == nil {
+	if err := run(e, "upgrade", []string{"-prefix", prefix, "-y"}); err == nil {
 		t.Fatal("upgrade succeeded without app's download")
 	}
 	out := terminal.String()
@@ -642,7 +649,7 @@ func TestUpgradeListsEveryUpgradeBeforeFetchingAny(t *testing.T) {
 	_, e, prefix, _ := installedCasks(t, "app")
 	makeOutdated(t, e, prefix, "jq")
 	makeCaskOutdated(t, prefix, "app")
-	out, err := runCmd(t, e, "upgrade", "-prefix", prefix)
+	out, err := runCmd(t, e, "upgrade", "-prefix", prefix, "-y")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -658,6 +665,102 @@ func TestUpgradeListsEveryUpgradeBeforeFetchingAny(t *testing.T) {
 	}
 }
 
+type gatedWriter struct {
+	mu   sync.Mutex
+	buf  bytes.Buffer
+	on   string
+	gate func()
+}
+
+func (w *gatedWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.gate != nil && strings.Contains(string(p), w.on) {
+		w.gate()
+		w.gate = nil
+	}
+	return w.buf.Write(p)
+}
+
+func TestUpgradeDownloadsCasksWhileFormulaeInstall(t *testing.T) {
+	t.Setenv("HOMEBREW_NO_ENV_HINTS", "1")
+	s, e, prefix, _ := installedCasks(t, "app")
+	makeOutdated(t, e, prefix, "jq")
+	makeCaskOutdated(t, prefix, "app")
+	origin := s.casks[0]["url"].(string)
+	var requests atomic.Int32
+	requested := make(chan struct{}, 1)
+	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		resp, err := http.Get(origin)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		_, _ = io.Copy(w, resp.Body)
+		select {
+		case requested <- struct{}{}:
+		default:
+		}
+	}))
+	t.Cleanup(mirror.Close)
+	s.casks[0]["url"] = mirror.URL + "/App-1.0.tar.gz"
+	e, _ = s.env()
+
+	early := false
+	out := &gatedWriter{on: "==> Pouring jq", gate: func() {
+		select {
+		case <-requested:
+			early = true
+		case <-time.After(5 * time.Second):
+		}
+	}}
+	e.out, e.tty = out, true
+	if err := run(e, "upgrade", []string{"-prefix", prefix, "-y"}); err != nil {
+		t.Fatalf("%v\n%s", err, out.buf.String())
+	}
+	got := out.buf.String()
+	if !early {
+		t.Errorf("app was not downloaded while jq was being poured:\n%q", got)
+	}
+	if n := requests.Load(); n != 1 {
+		t.Errorf("app was downloaded %d times, want once", n)
+	}
+	fetch := strings.Index(got, "==> Fetching downloads for: app\n")
+	if fetch < 0 || fetch < strings.Index(got, "==> Pouring jq") {
+		t.Fatalf("the cask fetch should still follow the formula step:\n%q", got)
+	}
+	if rest := got[fetch:]; !strings.Contains(rest, "app (1.0)") || !strings.Contains(rest, "Downloaded") {
+		t.Errorf("the cask fetch should show app as downloaded:\n%q", rest)
+	}
+}
+
+func TestUpgradeReportsAFailedCaskDownloadWithoutTryingAgain(t *testing.T) {
+	t.Setenv("HOMEBREW_NO_ENV_HINTS", "1")
+	s, e, prefix, _ := installedCasks(t, "app")
+	makeOutdated(t, e, prefix, "jq")
+	makeCaskOutdated(t, prefix, "app")
+	var requests atomic.Int32
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		http.Error(w, "gone", http.StatusInternalServerError)
+	}))
+	t.Cleanup(broken.Close)
+	s.casks[0]["url"] = broken.URL + "/App-1.0.tar.gz"
+	e, _ = s.env()
+	out, err := runCmd(t, e, "upgrade", "-prefix", prefix, "-y")
+	if err == nil {
+		t.Fatalf("upgrade succeeded without app's download:\n%s", out)
+	}
+	if n := requests.Load(); n != 1 {
+		t.Errorf("app's download was tried %d times, want once", n)
+	}
+	if w := e.err.(*bytes.Buffer).String(); strings.Count(w, "download failed on cask 'app'") != 1 {
+		t.Errorf("stderr should report the failed download once:\n%s", w)
+	}
+}
+
 func TestUpgradeListsPinnedFormulaeOnTheirOwnLine(t *testing.T) {
 	_, e, prefix, _ := installedCasks(t, "app")
 	makeOutdated(t, e, prefix, "jq")
@@ -665,12 +768,108 @@ func TestUpgradeListsPinnedFormulaeOnTheirOwnLine(t *testing.T) {
 	if _, err := runCmd(t, e, "pin", "-prefix", prefix, "jq"); err != nil {
 		t.Fatal(err)
 	}
-	out, err := runCmd(t, e, "upgrade", "-prefix", prefix)
+	out, err := runCmd(t, e, "upgrade", "-prefix", prefix, "-y")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	want := "==> Upgrading 1 outdated package:\napp 0.9 -> 1.0\n==> Pinned, not upgrading 1 package:\njq 0.9 -> 1.0\n"
 	if !strings.HasPrefix(out, want) {
 		t.Errorf("output:\n%s\nwant it to start with:\n%s", out, want)
+	}
+}
+
+func TestUpgradeAsksBeforeUpgradingAndStopsOnNo(t *testing.T) {
+	e, prefix := linkStore(t)
+	makeOutdated(t, e, prefix, "app")
+	var asked []string
+	e.confirm = func(action string) bool { asked = append(asked, action); return false }
+	out, err := runCmd(t, e, "upgrade", "-prefix", prefix)
+	if exit, ok := errors.AsType[debrew.ExitError](err); !ok || exit.Code != 1 {
+		t.Fatalf("err = %v, want exit 1", err)
+	}
+	if want := "==> Would upgrade 1 outdated package\napp 0.9 -> 1.0\n"; out != want {
+		t.Errorf("out = %q, want %q", out, want)
+	}
+	if !slices.Equal(asked, []string{"upgrade"}) {
+		t.Errorf("asked = %q", asked)
+	}
+	if exists(t, prefix, "Cellar/app/1.0") {
+		t.Error("answering no must not upgrade anything")
+	}
+}
+
+func TestUpgradeProceedsOnYes(t *testing.T) {
+	e, prefix := linkStore(t)
+	makeOutdated(t, e, prefix, "app")
+	e.confirm = func(string) bool { return true }
+	out, err := runCmd(t, e, "upgrade", "-prefix", prefix)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.HasPrefix(out, "==> Would upgrade 1 outdated package\napp 0.9 -> 1.0\n==> Upgrading 1 outdated package:\n==> Fetching downloads for: app\n") {
+		t.Errorf("out = %q", out)
+	}
+	if !exists(t, prefix, "Cellar/app/1.0") {
+		t.Error("app was not upgraded")
+	}
+}
+
+func TestUpgradeDoesNotAskWhenToldNotTo(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		env  string
+	}{
+		{"-y", []string{"-y"}, ""},
+		{"--yes", []string{"--yes"}, ""},
+		{"--no-ask", []string{"--no-ask"}, ""},
+		{"HOMEBREW_NO_ASK", nil, "1"},
+		{"--dry-run", []string{"--dry-run"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOMEBREW_NO_ASK", tc.env)
+			e, prefix := linkStore(t)
+			makeOutdated(t, e, prefix, "app")
+			e.confirm = func(string) bool { t.Error("asked"); return false }
+			out, err := runCmd(t, e, "upgrade", append([]string{"-prefix", prefix}, tc.args...)...)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if strings.Contains(out, "outdated package\n") {
+				t.Errorf("printed the plan to ask about:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestUpgradeOfANamedFormulaAsksOnlyWhenItBringsNewDependencies(t *testing.T) {
+	s := newStore(t)
+	s.formula(installtest.Bottle{Name: "app", Version: "1.0", Files: []installtest.File{file("bin/app", "app", 0o755)}}, nil, nil)
+	e, prefix := s.env()
+	if _, err := runCmd(t, e, "install", "-prefix", prefix, "app"); err != nil {
+		t.Fatal(err)
+	}
+	makeOutdated(t, e, prefix, "app")
+	e.confirm = func(string) bool { t.Error("asked about only the named formula"); return false }
+	if out, err := runCmd(t, e, "upgrade", "-prefix", prefix, "app"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	makeOutdated(t, e, prefix, "app")
+
+	s.formula(installtest.Bottle{Name: "newdep", Version: "2.0", Files: []installtest.File{file("lib/libnew.a", "n", 0)}}, nil, nil)
+	for _, f := range s.formulae {
+		if f["name"] == "app" {
+			f["dependencies"] = []string{"newdep"}
+		}
+	}
+	e2, _ := s.env()
+	asked := false
+	e2.confirm = func(string) bool { asked = true; return false }
+	out, err := runCmd(t, e2, "upgrade", "-prefix", prefix, "app")
+	if exit, ok := errors.AsType[debrew.ExitError](err); !ok || exit.Code != 1 || !asked {
+		t.Fatalf("asked = %v, err = %v", asked, err)
+	}
+	if want := "==> Would upgrade 1 requested outdated package\napp 0.9 -> 1.0\n"; out != want {
+		t.Errorf("out = %q, want %q", out, want)
 	}
 }

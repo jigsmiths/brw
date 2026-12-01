@@ -37,6 +37,10 @@ func upgradeCommand(e *env, args []string) error {
 	var force bool
 	fs.BoolVar(&force, "force", false, "when upgrading casks, overwrite existing files")
 	fs.BoolVar(&force, "f", false, "when upgrading casks, overwrite existing files")
+	var noAsk bool
+	for _, name := range []string{"no-ask", "yes", "y"} {
+		fs.BoolVar(&noAsk, name, false, "do not ask for confirmation before upgrading")
+	}
 	trace := traceFlags(fs)
 	keepTmp := keepTmpFlag(fs)
 	names, err := parse(fs, args)
@@ -72,8 +76,22 @@ func upgradeCommand(e *env, args []string) error {
 	if !formulaOnly && (len(names) == 0 || len(casks) > 0) {
 		steps = append(steps, resolveCasks(e, prefix, *journal, dryRun, *trace, casks, o))
 	}
+	previewed := false
+	if !dryRun && !noAsk && os.Getenv("HOMEBREW_NO_ASK") == "" {
+		if previewed = needsConfirmation(steps, len(names) > 0); previewed {
+			previewUpgrades(e, steps, len(names) > 0)
+			if err := e.confirmUpgrade(); err != nil {
+				return err
+			}
+		}
+	}
 	if !dryRun {
-		announceUpgrades(e, steps)
+		announceUpgrades(e, steps, previewed)
+	}
+	for _, s := range steps {
+		if s.prefetch != nil && len(s.upgrade) > 0 {
+			s.prefetch()
+		}
 	}
 	var failures []error
 	found := false
@@ -99,8 +117,32 @@ func upgradeCommand(e *env, args []string) error {
 type upgradeStep struct {
 	upgrade  []outdated.Result
 	pinned   []outdated.Result
+	newDeps  []string
 	failures []error
+	prefetch func()
 	run      func() (upgraded []string, err error)
+}
+
+func needsConfirmation(steps []*upgradeStep, named bool) bool {
+	upgrades, beyondNames := false, !named
+	for _, s := range steps {
+		upgrades = upgrades || len(s.upgrade) > 0
+		beyondNames = beyondNames || len(s.newDeps) > 0
+	}
+	return upgrades && beyondNames
+}
+
+func previewUpgrades(e *env, steps []*upgradeStep, named bool) {
+	var upgrade []outdated.Result
+	for _, s := range steps {
+		upgrade = append(upgrade, s.upgrade...)
+	}
+	requested := ""
+	if named {
+		requested = "requested "
+	}
+	_, _ = fmt.Fprintf(e.out, "==> Would upgrade %d %soutdated %s\n%s\n", len(upgrade), requested,
+		plural(len(upgrade), "package", "packages"), strings.Join(versionChanges(upgrade), "\n"))
 }
 
 func failedStep(err error) *upgradeStep { return &upgradeStep{failures: []error{err}} }
@@ -128,7 +170,7 @@ func summarizeUpgrades(e *env, steps []*upgradeStep, done []string) {
 }
 
 // Unlike brew, this also lists pinned packages and untrusted taps it leaves out.
-func announceUpgrades(e *env, steps []*upgradeStep) {
+func announceUpgrades(e *env, steps []*upgradeStep, previewed bool) {
 	var upgrade, pinned []outdated.Result
 	for _, s := range steps {
 		upgrade = append(upgrade, s.upgrade...)
@@ -137,8 +179,10 @@ func announceUpgrades(e *env, steps []*upgradeStep) {
 	if len(upgrade) == 0 {
 		return
 	}
-	_, _ = fmt.Fprintf(e.out, "==> Upgrading %d outdated %s:\n%s\n", len(upgrade),
-		plural(len(upgrade), "package", "packages"), strings.Join(versionChanges(upgrade), "\n"))
+	_, _ = fmt.Fprintf(e.out, "==> Upgrading %d outdated %s:\n", len(upgrade), plural(len(upgrade), "package", "packages"))
+	if !previewed {
+		_, _ = fmt.Fprintln(e.out, strings.Join(versionChanges(upgrade), "\n"))
+	}
 	if len(pinned) > 0 {
 		_, _ = fmt.Fprintf(e.out, "==> Pinned, not upgrading %d %s:\n%s\n", len(pinned),
 			plural(len(pinned), "package", "packages"), strings.Join(versionChanges(pinned), "\n"))
@@ -265,21 +309,31 @@ func resolveFormulae(e *env, prefix, journal string, dryRun, fetchHead bool, nam
 		}
 		failures = append(failures, errors.New(msg.String()))
 	}
-	return &upgradeStep{upgrade: upgrade, pinned: left, failures: failures, run: func() ([]string, error) {
-		var done []string
-		planner := e.newPlanner(prefix, idx, client, kegs)
-		upgradeNames := make([]string, len(upgrade))
-		for i, r := range upgrade {
-			upgradeNames[i] = r.FullName
-			if r.Head {
-				planner.HeadNames = append(planner.HeadNames, r.FullName)
-			}
+	step := &upgradeStep{upgrade: upgrade, pinned: left, failures: failures}
+	if len(upgrade) == 0 {
+		return step
+	}
+	planner := e.newPlanner(prefix, idx, client, kegs)
+	upgradeNames := make([]string, len(upgrade))
+	for i, r := range upgrade {
+		upgradeNames[i] = r.FullName
+		if r.Head {
+			planner.HeadNames = append(planner.HeadNames, r.FullName)
 		}
-		plan, planErrs := planner.PlanUpgrade(upgradeNames)
+	}
+	plan, planErrs := planner.PlanUpgrade(upgradeNames)
+	for _, it := range plan.Items {
+		if !slices.ContainsFunc(upgrade, func(r outdated.Result) bool { return r.Name == it.Formula.Name }) {
+			step.newDeps = append(step.newDeps, it.Formula.Name)
+		}
+	}
+	step.run = func() ([]string, error) {
+		var done []string
 		err := applyPlan(e, prefix, journal, filepath.Join(client.CacheDir, "downloads"), dryRun, "upgraded", plan, planErrs, nil,
 			withBuilds(e, prefix, idx, client), func(name string) { done = append(done, name) })
 		return done, err
-	}}
+	}
+	return step
 }
 
 func applyPlan(e *env, prefix, journal, downloads string, dryRun bool, what string, plan *install.Plan, planErrs, failures []error, builds func(*install.Installer), onDone func(name string)) error {
