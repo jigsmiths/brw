@@ -24,6 +24,8 @@ var ErrUnsupported = errors.New("not supported by brw yet")
 
 const noCheck = "no_check"
 
+func Cacheable(c api.Cask) bool { return c.SHA256 != noCheck }
+
 type Fetcher struct {
 	HTTP     *http.Client
 	Dir      string

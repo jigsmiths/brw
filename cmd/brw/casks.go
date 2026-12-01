@@ -198,7 +198,29 @@ func resolveCasks(e *env, prefix, journal string, dryRun bool, trace tracing, to
 	} else {
 		left = pinned
 	}
-	return &upgradeStep{upgrade: upgrade, pinned: left, failures: failures, run: func() ([]string, error) {
+	var pre *caskPrefetch
+	step := &upgradeStep{upgrade: upgrade, pinned: left, failures: failures}
+	if !dryRun {
+		step.prefetch = func() {
+			client, err := e.apiClient()
+			if err != nil {
+				return
+			}
+			var casks []api.Cask
+			for _, r := range upgrade {
+				old := byToken[r.Name]
+				listed, ok := idx.LookupFrom(old.Tap, old.Token)
+				if !ok {
+					continue
+				}
+				if c, err := listed.ForTag(o.Tag); err == nil && cask.Cacheable(c) {
+					casks = append(casks, c)
+				}
+			}
+			pre = startCaskPrefetch(ctx, caskDownloads(client), casks)
+		}
+	}
+	step.run = func() ([]string, error) {
 		if len(tokens) == 0 {
 			printCaskHints(e, idx, upgrade, hints)
 		}
@@ -209,15 +231,16 @@ func resolveCasks(e *env, prefix, journal string, dryRun bool, trace tracing, to
 		}
 		var upgraded []string
 		err := withRoot(prefix, journal, func(root *fsx.Root) (err error) {
-			upgraded, err = runCaskUpgrades(e, root, prefix, journal, trace, idx, o.Tag, upgrade, byToken)
+			upgraded, err = runCaskUpgrades(e, root, prefix, journal, trace, idx, o.Tag, upgrade, byToken, pre)
 			return err
 		})
 		return upgraded, err
-	}}
+	}
+	return step
 }
 
 // brew's cleanup step is skipped: it cleans brew's own download cache.
-func runCaskUpgrades(e *env, root *fsx.Root, prefix, journal string, trace tracing, idx *api.CaskIndex, tag string, upgrade []outdated.Result, installed map[string]caskroom.Cask) ([]string, error) {
+func runCaskUpgrades(e *env, root *fsx.Root, prefix, journal string, trace tracing, idx *api.CaskIndex, tag string, upgrade []outdated.Result, installed map[string]caskroom.Cask, pre *caskPrefetch) ([]string, error) {
 	ctx := context.Background()
 	client, err := e.apiClient()
 	if err != nil {
@@ -240,11 +263,19 @@ func runCaskUpgrades(e *env, root *fsx.Root, prefix, journal string, trace traci
 		}
 	}
 	_, _ = fmt.Fprintf(e.out, "==> Fetching downloads for: %s\n", sentence(names))
+	if display != nil {
+		pre.attach(display.Update)
+	}
 	var prepared []*cask.PreparedUpgrade
 	var ready []outdated.Result
 	var failed []string
 	var fetchErrs []error
 	for _, r := range upgrade {
+		if err := pre.wait(r.Name); err != nil {
+			fetchErrs = append(fetchErrs, err)
+			failed = append(failed, r.Name)
+			continue
+		}
 		u, err := prepareCaskUpgrade(ctx, e, root, prefix, journal, home, version, trace, idx, tag, fetcher, installed[r.Name])
 		if err != nil {
 			fetchErrs = append(fetchErrs, err)

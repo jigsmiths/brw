@@ -88,6 +88,11 @@ func upgradeCommand(e *env, args []string) error {
 	if !dryRun {
 		announceUpgrades(e, steps, previewed)
 	}
+	for _, s := range steps {
+		if s.prefetch != nil && len(s.upgrade) > 0 {
+			s.prefetch()
+		}
+	}
 	var failures []error
 	found := false
 	var done []string
@@ -114,6 +119,7 @@ type upgradeStep struct {
 	pinned   []outdated.Result
 	newDeps  []string
 	failures []error
+	prefetch func()
 	run      func() (upgraded []string, err error)
 }
 
