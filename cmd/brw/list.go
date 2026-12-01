@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"io"
 	"strings"
 
@@ -17,20 +16,29 @@ func list(e *env, args []string) error {
 	pinned := fs.Bool("pinned", false, "list only pinned formulae")
 	multiple := fs.Bool("multiple", false, "only formulae with several versions installed")
 	fullName := fs.Bool("full-name", false, "print formulae with fully-qualified names")
-	kinds := kindFlags(fs)
+	kindFlags(fs)
+	for _, f := range listFilters {
+		fs.Bool(strings.TrimPrefix(f.option, "--"), false, f.status)
+	}
+	fs.Bool(strings.TrimPrefix(optInstalledAsDependency, "--"), false, "disabled")
+	for _, f := range lsFlags {
+		fs.Bool(strings.TrimPrefix(f, "-"), false, "passed to ls")
+	}
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	formulaOnly, caskOnly, err := kinds()
-	if err != nil {
+	set := map[string]bool{}
+	fs.Visit(func(name string) { set[listOption(name)] = true })
+	if err := checkListOptions(set); err != nil {
 		return err
 	}
-	if err := listConflicts(*multiple, *pinned, *fullName, *versions, caskOnly); err != nil {
-		return err
-	}
-	l := lister{e: e, prefix: *prefix, formulaOnly: formulaOnly, caskOnly: caskOnly}
+	l := lister{e: e, prefix: *prefix, formulaOnly: set["--formula"], caskOnly: set["--cask"]}
+	formulaOnly, caskOnly := l.formulaOnly, l.caskOnly
+	filters := activeFilters(set)
 	switch {
+	case len(filters) > 0:
+		return l.filtered(filters, rest, set)
 	case *fullName:
 		return l.fullNames(rest)
 	case *pinned:
@@ -45,6 +53,9 @@ func list(e *env, args []string) error {
 
 	// brew headings each kind on a terminal unless one kind was asked for.
 	headings := e.tty && !formulaOnly && !caskOnly
+	if ls, fast := lsPlan(args, set); len(ls) > 0 {
+		return l.ls(ls, headings, fast)
+	}
 	var out string
 	if !caskOnly {
 		s, err := e.listFormulae(*prefix, *versions || *multiple, *multiple, headings)
@@ -62,24 +73,6 @@ func list(e *env, args []string) error {
 	}
 	_, err = io.WriteString(e.out, out)
 	return err
-}
-
-func listConflicts(multiple, pinned, fullName, versions, caskOnly bool) error {
-	for _, c := range []struct {
-		a, b         bool
-		aName, bName string
-	}{
-		{multiple, caskOnly, "--multiple", "--cask"},
-		{multiple, pinned, "--multiple", "--pinned"},
-		{fullName, versions, "--full-name", "--versions"},
-		{fullName, multiple, "--full-name", "--multiple"},
-		{fullName, pinned, "--full-name", "--pinned"},
-	} {
-		if c.a && c.b {
-			return errors.New(c.aName + " and " + c.bName + " are mutually exclusive")
-		}
-	}
-	return nil
 }
 
 func (e *env) listFormulae(prefix string, versions, multipleOnly, heading bool) (string, error) {
@@ -119,13 +112,17 @@ func (e *env) listCasks(prefix string, versions, heading bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(broken) > 0 {
-		ui.Warningf(e.err, "broken Caskroom symlinks: %s", strings.Join(broken, ", "))
-	}
+	e.warnBrokenCasks(broken)
 	if len(names) > 0 && heading {
 		return "==> Casks\n" + lines(names), nil
 	}
 	return lines(names), nil
+}
+
+func (e *env) warnBrokenCasks(broken []string) {
+	if len(broken) > 0 {
+		ui.Warningf(e.err, "broken Caskroom symlinks: %s", strings.Join(broken, ", "))
+	}
 }
 
 func formatVersions(kegs []cellar.Keg) string {
