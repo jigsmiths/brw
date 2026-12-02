@@ -211,7 +211,7 @@ func TestLinkChecksEveryNameBeforeChangingAnything(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := runCmd(t, e, "link", "-prefix", prefix, "app", "nosuchthing")
-	if err == nil || !strings.Contains(err.Error(), `no available formula with the name "nosuchthing"`) || exists(t, prefix, "bin/app") {
+	if err == nil || !strings.Contains(err.Error(), `No available formula with the name "nosuchthing".`) || exists(t, prefix, "bin/app") {
 		t.Errorf("err = %v, linked = %v", err, exists(t, prefix, "bin/app"))
 	}
 	if _, err := runCmd(t, e, "link", "-prefix", prefix); err == nil || !strings.Contains(err.Error(), "usage") {

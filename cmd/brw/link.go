@@ -81,19 +81,14 @@ func linkOrUnlink(e *env, names []string, prefixArg, journal string, dryRun bool
 		return f.Name, true
 	}}
 	var chosen []cellar.Keg
-	var problems []error
 	for _, n := range names {
 		rack, err := finder.Find(n)
 		if err != nil {
-			problems = append(problems, err)
-			continue
+			return e.brewLookup(context.Background(), prefix, lookupAny, err)
 		}
 		if k := pick(finder, rack); !slices.ContainsFunc(chosen, func(x cellar.Keg) bool { return x.Path == k.Path }) {
 			chosen = append(chosen, k)
 		}
-	}
-	if len(problems) > 0 {
-		return errors.Join(problems...)
 	}
 	run := func(root *fsx.Root) error {
 		l := &linker{e: e, root: root, prefix: prefix, dry: dryRun, index: index,

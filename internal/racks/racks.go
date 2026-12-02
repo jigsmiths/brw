@@ -41,7 +41,8 @@ func (f Finder) Installed(name string) []cellar.Keg {
 }
 
 func (f Finder) Find(name string) (string, error) {
-	name = strings.TrimPrefix(strings.ToLower(name), "homebrew/core/")
+	given := strings.ToLower(name)
+	name = strings.TrimPrefix(given, "homebrew/core/")
 	if len(f.Installed(name)) > 0 {
 		return name, nil
 	}
@@ -55,5 +56,5 @@ func (f Finder) Find(name string) (string, error) {
 	if known || f.Resolve == nil {
 		return "", &NoSuchKegError{Path: filepath.Join(f.Prefix, "Cellar", canonical)}
 	}
-	return "", &UnavailableError{Name: name}
+	return "", &UnavailableError{Name: given}
 }
