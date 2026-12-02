@@ -27,8 +27,8 @@ func untapCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(names) == 0 {
-		return errors.New("usage: brw untap [--force] USER/REPO [USER/REPO ...]")
+	if err := requireArgs(fs, names); err != nil {
+		return err
 	}
 	prefix, err := filepath.Abs(*prefixArg)
 	if err != nil {
