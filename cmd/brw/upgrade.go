@@ -63,6 +63,11 @@ func upgradeCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
+	if caskOnly {
+		if err := e.firstUnavailableCask(context.Background(), prefix, names); err != nil {
+			return err
+		}
+	}
 	formulae, casks := names, []string(nil)
 	if len(names) > 0 && !formulaOnly {
 		if formulae, casks, err = e.splitUpgradeNames(prefix, names, caskOnly); err != nil {
@@ -111,7 +116,7 @@ func upgradeCommand(e *env, args []string) error {
 	if !found && len(names) == 0 {
 		_, _ = fmt.Fprintln(e.out, "Nothing to upgrade.")
 	}
-	return errors.Join(failures...)
+	return e.brewLookup(context.Background(), prefix, formulaLookup(formulaOnly), errors.Join(failures...))
 }
 
 type upgradeStep struct {

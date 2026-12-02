@@ -39,16 +39,26 @@ func reinstallCommand(e *env, args []string) error {
 	for i, n := range names {
 		names[i] = strings.ToLower(n)
 	}
-	r, err := e.resolve(context.Background(), prefix, names, formulaOnly, caskOnly)
+	ctx := context.Background()
+	r, err := e.resolve(ctx, prefix, names, formulaOnly, caskOnly, func(string) {})
 	if err != nil {
 		return err
 	}
-	failures := r.failures
+	if caskOnly && len(r.missing) > 0 {
+		return e.unavailableCask(prefix, r.missing[0])
+	}
+	var failures []error
 	if len(r.formulae) > 0 {
 		failures = append(failures, reinstallFormulae(e, prefix, *journal, dryRun, r.idx, r.client, r.formulae))
 	}
 	if len(r.casks) > 0 {
 		failures = append(failures, reinstallCasks(e, prefix, *journal, dryRun, *trace, r.casks))
+	}
+	for _, name := range r.missing {
+		failures = append(failures, e.unavailableName(ctx, prefix, name, formulaOnly))
+	}
+	if len(r.refused) > 0 {
+		failures = append(failures, tapRefused{})
 	}
 	return errors.Join(failures...)
 }

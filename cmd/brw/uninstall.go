@@ -50,6 +50,11 @@ func uninstallCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
+	if caskOnly {
+		if err := e.firstUnavailableCask(context.Background(), prefix, names); err != nil {
+			return err
+		}
+	}
 	// An installed formula first, then an installed cask.
 	var formulae []string
 	var casks []caskroom.Cask
@@ -66,7 +71,7 @@ func uninstallCommand(e *env, args []string) error {
 			notInstalled = append(notInstalled, cask.NotInstalled(n))
 		}
 	}
-	return withRoot(prefix, *journal, func(root *fsx.Root) error {
+	err = withRoot(prefix, *journal, func(root *fsx.Root) error {
 		o.Autoremove = os.Getenv("HOMEBREW_NO_AUTOREMOVE") == ""
 		remover := newRemover(e, root, prefix, kegs, dryRun)
 		if len(casks) == 0 && len(notInstalled) == 0 {
@@ -89,6 +94,11 @@ func uninstallCommand(e *env, args []string) error {
 		}
 		return errors.Join(append(errs, notInstalled...)...)
 	})
+	kind := lookupAny
+	if formulaOnly {
+		kind = lookupInstalledFormula
+	}
+	return e.brewLookup(context.Background(), prefix, kind, err)
 }
 
 func autoremoveCommand(e *env, args []string) error {

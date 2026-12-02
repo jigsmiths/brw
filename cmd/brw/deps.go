@@ -7,6 +7,7 @@ import (
 
 	"github.com/jigsmiths/brw/internal/cellar"
 	"github.com/jigsmiths/brw/internal/deps"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 func depsCommand(e *env, args []string) error {
@@ -25,6 +26,9 @@ func depsCommand(e *env, args []string) error {
 	name := pos[0]
 	kegs, err := e.kegs(*prefix)
 	if err != nil {
+		return err
+	}
+	if err := e.requireFormula(context.Background(), *prefix, name, false, kegs); err != nil {
 		return err
 	}
 
@@ -80,12 +84,16 @@ func usesCommand(e *env, args []string) error {
 	if len(pos) != 1 {
 		return errors.New("usage: brw uses [--installed] [--recursive] FORMULA")
 	}
+	kegs, err := e.kegs(*prefix)
+	if err != nil {
+		return err
+	}
+	if err := e.requireFormula(context.Background(), *prefix, pos[0], true, kegs); err != nil {
+		ui.Warningf(e.err, "%s", err)
+		return nil
+	}
 	var names []string
 	if *installed {
-		kegs, err := e.kegs(*prefix)
-		if err != nil {
-			return err
-		}
 		names = deps.InstalledUses(kegs, pos[0])
 	} else {
 		idx, err := e.index(context.Background(), *prefix)
