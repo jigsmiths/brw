@@ -7,8 +7,12 @@ import (
 	"time"
 )
 
-func TestCatastrophicPatternsFinishQuickly(t *testing.T) {
-	aaa := strings.Repeat("a", 5000) + "b"
+func TestCatastrophicPatternsStayWithinStepBudget(t *testing.T) {
+	// Only the per-byte allowance is left, so a pattern that backtracks without memoizing fails with ErrStepLimit.
+	saved := baseStepLimit
+	baseStepLimit = 0
+	t.Cleanup(func() { baseStepLimit = saved })
+	aaa := strings.Repeat("a", 1000) + "b"
 	tests := []struct {
 		name, pattern, text string
 	}{
@@ -19,7 +23,7 @@ func TestCatastrophicPatternsFinishQuickly(t *testing.T) {
 		{"optional chain", strings.Repeat("a?", 40) + strings.Repeat("a", 40) + "c", strings.Repeat("a", 40)},
 		{"lazy overlap", `(a+?)+$`, aaa},
 		{"atomic around", `(?>a+)+$`, aaa},
-		{"class repeat", `(\w+\s?)+$`, strings.Repeat("word ", 2000) + "!"},
+		{"class repeat", `(\w+\s?)+$`, strings.Repeat("word ", 200) + "!"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -27,16 +31,12 @@ func TestCatastrophicPatternsFinishQuickly(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			start := time.Now()
 			m, err := re.Find(tt.text, 0)
 			if err != nil {
-				t.Fatalf("%v after %v", err, time.Since(start))
+				t.Fatal(err)
 			}
 			if m != nil {
 				t.Errorf("unexpected match %v", m.Spans[0])
-			}
-			if d := time.Since(start); d > 5*time.Second {
-				t.Errorf("took %v", d)
 			}
 		})
 	}
