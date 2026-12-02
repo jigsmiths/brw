@@ -62,6 +62,15 @@ func caskOutdated(c api.Cask, ic caskroom.Cask, o CaskOptions) bool {
 	return true
 }
 
+func AppBundle(c api.Cask, appDir string, o CaskOptions) (short, long string) {
+	app, ok := appTarget(c, appDir, o.Home)
+	if !ok {
+		return "", ""
+	}
+	short, long, _ = o.Bundle(app)
+	return short, long
+}
+
 // badBundleVersions are placeholders some apps ship instead of a version.
 var badBundleVersions = []string{"0", "0.0"}
 

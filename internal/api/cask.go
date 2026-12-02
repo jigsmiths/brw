@@ -54,7 +54,13 @@ type Cask struct {
 	Artifacts     []json.RawMessage          `json:"artifacts"`
 	Rename        []json.RawMessage          `json:"rename"`
 	Variations    map[string]json.RawMessage `json:"variations"`
+
+	raw json.RawMessage
 }
+
+func (c Cask) Raw() (json.RawMessage, bool) { return c.raw, c.raw != nil }
+
+func (c *Cask) SetRaw(raw json.RawMessage) { c.raw = raw }
 
 type CaskDependsOn struct {
 	Formula []string          `json:"formula"`
@@ -86,9 +92,16 @@ func (m *MacOSRequirement) UnmarshalJSON(b []byte) error {
 }
 
 func ParseCasks(b []byte) ([]Cask, error) {
-	var casks []Cask
-	if err := json.Unmarshal(b, &casks); err != nil {
+	var raws []json.RawMessage
+	if err := json.Unmarshal(b, &raws); err != nil {
 		return nil, err
+	}
+	casks := make([]Cask, len(raws))
+	for i, raw := range raws {
+		if err := json.Unmarshal(raw, &casks[i]); err != nil {
+			return nil, err
+		}
+		casks[i].raw = raw
 	}
 	return casks, nil
 }
@@ -229,6 +242,9 @@ func (i *CaskIndex) complete(n int) bool {
 		}
 		whole = casks[k]
 	}
+	if whole.raw == nil {
+		whole.raw = raw
+	}
 	*c, i.whole[n] = whole, true
 	return true
 }
@@ -255,6 +271,6 @@ func (c *Client) caskListing() listing[Cask] {
 }
 
 func slimCask(c Cask) Cask {
-	c.Artifacts, c.Variations = nil, nil
+	c.Artifacts, c.Variations, c.raw = nil, nil, nil
 	return c
 }

@@ -483,7 +483,6 @@ func TestInfoCasks(t *testing.T) {
 		"--cask jq":           `no available cask with the name "jq"`,
 		"--formula slack":     `no available formula with the name "slack"`,
 		"nosuchthing":         `no available formula or cask with the name "nosuchthing"`,
-		"--json=v2 slack":     "info --json for casks is not supported yet",
 		"--formula --cask jq": "--formula and --cask are mutually exclusive",
 	} {
 		if _, err := info(strings.Fields(args)...); err == nil || err.Error() != want {
