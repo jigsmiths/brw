@@ -442,7 +442,7 @@ func (e *env) formulaHint(loc locations, idx *api.Index, name string) string {
 	}
 	if parts := strings.Split(name, "/"); len(parts) == 3 {
 		t := strings.ToLower(parts[0] + "/" + parts[1])
-		if _, err := os.Stat(tap.Dir(loc.prefix, t)); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(tap.Dir(loc.prefix, t)); errors.Is(err, fs.ErrNotExist) && t != coreFormulaTap {
 			hint += "\nThis command requires the tap " + t + ".\nIf you trust this tap, tap it explicitly and then try again:\n  brw tap " + t
 		}
 	}
@@ -453,6 +453,9 @@ func (e *env) formulaHint(loc locations, idx *api.Index, name string) string {
 type caskUnavailable string
 
 func (c caskUnavailable) Error() string {
+	if strings.Contains(string(c), "/") {
+		return "Cask '" + string(c) + "' is unavailable."
+	}
 	return "Cask '" + string(c) + "' is unavailable: No Cask with this name exists."
 }
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/jigsmiths/brw/internal/api"
@@ -152,12 +153,40 @@ func exitStatus(stderr io.Writer, err error) int {
 		_, _ = fmt.Fprintln(stderr)
 		return interruptedExit
 	}
+	if parts := flattenErrors(err); len(parts) > 1 && slices.ContainsFunc(parts, isReported) {
+		for _, p := range parts {
+			if reported, ok := errors.AsType[reportedError](p); ok {
+				reported.report(stderr)
+			} else {
+				ui.Error(stderr, p)
+			}
+		}
+		return 1
+	}
 	if reported, ok := errors.AsType[reportedError](err); ok {
 		reported.report(stderr)
 		return 1
 	}
 	ui.Error(stderr, err)
 	return 1
+}
+
+func isReported(err error) bool {
+	_, ok := errors.AsType[reportedError](err)
+	return ok
+}
+
+// flattenErrors flattens the errors.Join tree, so each failure prints on its own as brew prints each ofail.
+func flattenErrors(err error) []error {
+	multi, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		return []error{err}
+	}
+	var out []error
+	for _, c := range multi.Unwrap() {
+		out = append(out, flattenErrors(c)...)
+	}
+	return out
 }
 
 func newEnv(host platform.Host) *env {

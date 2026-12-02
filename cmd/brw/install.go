@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -67,11 +68,11 @@ func installCommand(e *env, args []string) error {
 	home, _ := os.UserHomeDir()
 	e.caskOpts = dirs.options(fs, home)
 	e.caskOpts.force, e.caskOpts.adopt = force, *adopt
-	r, err := e.resolve(context.Background(), prefix, names, formulaOnly, caskOnly)
+	r, err := e.resolve(context.Background(), prefix, names, formulaOnly, caskOnly, e.installUnknown(formulaOnly, caskOnly))
 	if err != nil {
 		return err
 	}
-	failures := r.failures
+	failures := append(r.failures, r.neitherSummary()...)
 	if len(r.formulae) > 0 {
 		failures = append(failures, installFormulae(e, prefix, *journal, dryRun, *head, r))
 	}
@@ -88,17 +89,26 @@ type resolved struct {
 	idx         *api.Index
 	client      *api.Client
 	failures    []error
+
+	missing, refused []string
+	total            int
 }
 
-func (e *env) resolve(ctx context.Context, prefix string, names []string, formulaOnly, caskOnly bool) (resolved, error) {
+// tapRefused is a failure whose reason was already printed when the tap was refused.
+type tapRefused struct{}
+
+func (tapRefused) Error() string      { return "tap refused" }
+func (tapRefused) report(_ io.Writer) {}
+
+func (e *env) resolve(ctx context.Context, prefix string, names []string, formulaOnly, caskOnly bool, onUnknown func(name string)) (resolved, error) {
 	var r resolved
 	var err error
-	unknown, total := 0, len(names)
+	r.total = len(names)
 	failed, err := e.trustNamed(ctx, prefix, names, formulaOnly, caskOnly)
 	if err != nil {
 		return r, err
 	}
-	unknown += len(failed)
+	r.refused = slices.Clone(failed)
 	names = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return slices.Contains(failed, n) })
 	if !caskOnly {
 		if r.idx, r.client, err = e.indexAndClient(ctx, prefix); err != nil {
@@ -142,7 +152,7 @@ func (e *env) resolve(ctx context.Context, prefix string, names []string, formul
 				c, err := e.tapCask(ctx, prefix, tapName, token)
 				if err != nil {
 					ui.Error(e.err, err)
-					unknown++
+					r.refused = append(r.refused, name)
 					continue
 				}
 				if c != nil {
@@ -154,20 +164,29 @@ func (e *env) resolve(ctx context.Context, prefix string, names []string, formul
 				continue
 			}
 		}
-		kind := "formula or cask"
-		switch {
-		case formulaOnly:
-			kind = "formula"
-		case caskOnly:
-			kind = "cask"
-		}
-		ui.Errorf(e.err, "no available %s with the name %q", kind, name)
-		unknown++
-	}
-	if unknown > 0 {
-		r.failures = append(r.failures, fmt.Errorf("%d of %d names are neither a formula nor a cask", unknown, total))
+		onUnknown(name)
+		r.missing = append(r.missing, name)
 	}
 	return r, nil
+}
+
+func (e *env) installUnknown(formulaOnly, caskOnly bool) func(name string) {
+	kind := "formula or cask"
+	switch {
+	case formulaOnly:
+		kind = "formula"
+	case caskOnly:
+		kind = "cask"
+	}
+	return func(name string) { ui.Errorf(e.err, "no available %s with the name %q", kind, name) }
+}
+
+func (r resolved) neitherSummary() []error {
+	unknown := len(r.missing) + len(r.refused)
+	if unknown == 0 {
+		return nil
+	}
+	return []error{fmt.Errorf("%d of %d names are neither a formula nor a cask", unknown, r.total)}
 }
 
 func (e *env) tapMissing(ctx context.Context, prefix string, r *resolved, names []string) (err error) {

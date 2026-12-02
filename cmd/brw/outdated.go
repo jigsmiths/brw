@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -39,10 +41,9 @@ func outdatedCommand(e *env, args []string) error {
 	fs.BoolVar(&o.Greedy, "greedy", false, "include casks that update themselves or are unversioned")
 	fs.BoolVar(&o.GreedyLatest, "greedy-latest", false, "include unversioned casks")
 	fs.BoolVar(&o.GreedyAutoUpdates, "greedy-auto-updates", false, "include casks that update themselves")
-	if pos, err := parse(fs, args); err != nil {
+	names, err := parse(fs, args)
+	if err != nil {
 		return err
-	} else if len(pos) != 0 {
-		return errors.New("usage: brw outdated [--formula|--cask] [--fetch-HEAD] [--greedy] [--json] [--quiet] [--verbose]")
 	}
 	asJSON, err := jsonVer()
 	if err != nil {
@@ -54,6 +55,12 @@ func outdatedCommand(e *env, args []string) error {
 	formulaOnly, caskOnly, err := kinds()
 	if err != nil {
 		return err
+	}
+	var named namedPackages
+	if len(names) > 0 {
+		if named, err = e.resolveNamedPackages(context.Background(), *prefix, uniqueLower(names), formulaOnly, caskOnly); err != nil {
+			return err
+		}
 	}
 
 	shared := *e
@@ -76,6 +83,9 @@ func outdatedCommand(e *env, args []string) error {
 	if caskErr != nil {
 		return caskErr
 	}
+	if len(names) > 0 {
+		formulae, casks = named.only(formulae, casks)
+	}
 
 	if asJSON == jsonV2 {
 		doc := struct {
@@ -87,7 +97,7 @@ func outdatedCommand(e *env, args []string) error {
 			return err
 		}
 		_, err = fmt.Fprintf(e.out, "%s\n", b)
-		return err
+		return named.status(err, len(formulae)+len(casks))
 	}
 
 	long := !e.quiet && (e.verbose || e.tty)
@@ -111,7 +121,63 @@ func outdatedCommand(e *env, args []string) error {
 		b.WriteByte('\n')
 	}
 	_, err = io.WriteString(e.out, b.String())
-	return err
+	return named.status(err, len(formulae)+len(casks))
+}
+
+type namedPackages struct {
+	given           bool
+	formulae, casks map[string]bool
+}
+
+func (e *env) resolveNamedPackages(ctx context.Context, prefix string, names []string, formulaOnly, caskOnly bool) (namedPackages, error) {
+	n := namedPackages{given: true, formulae: map[string]bool{}, casks: map[string]bool{}}
+	loc := locations{prefix: prefix, cellar: filepath.Join(prefix, "Cellar")}
+	if caskOnly {
+		if err := e.firstUnavailableCask(ctx, prefix, names); err != nil {
+			return n, err
+		}
+	}
+	for _, name := range names {
+		if !caskOnly {
+			wording := formulaOnlyMessage
+			if !formulaOnly && strings.Contains(name, "/") {
+				wording = formulaOrCaskWording
+			}
+			formulae, err := e.resolveFormulae(ctx, loc, []string{name}, wording, false)
+			if err == nil {
+				n.formulae[formulae[0].name] = true
+				continue
+			}
+			if _, unavailable := errors.AsType[unavailableFormula](err); !unavailable || formulaOnly {
+				return n, err
+			}
+			if casks, caskErr := e.resolveCasks(ctx, loc, []string{name}); caskErr == nil {
+				n.casks[casks[0].Token] = true
+				continue
+			}
+			return n, err
+		}
+		casks, err := e.resolveCasks(ctx, loc, []string{name})
+		if err != nil {
+			return n, err
+		}
+		n.casks[casks[0].Token] = true
+	}
+	return n, nil
+}
+
+func (n namedPackages) only(formulae, casks []outdated.Result) ([]outdated.Result, []outdated.Result) {
+	keep := func(results []outdated.Result, names map[string]bool) []outdated.Result {
+		return slices.DeleteFunc(slices.Clone(results), func(r outdated.Result) bool { return !names[r.Name] })
+	}
+	return keep(formulae, n.formulae), keep(casks, n.casks)
+}
+
+func (n namedPackages) status(err error, outdated int) error {
+	if err != nil || !n.given || outdated == 0 {
+		return err
+	}
+	return failedQuietly{}
 }
 
 func pinnedAt(r outdated.Result) string {

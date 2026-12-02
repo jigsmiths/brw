@@ -77,14 +77,14 @@ func TestUninstallDryRunChangesNothing(t *testing.T) {
 func TestUninstallNamesWhatIsNotInstalled(t *testing.T) {
 	e, prefix := installed(t)
 	_, err := runCmd(t, e, "uninstall", "-prefix", prefix, "nosuchthing")
-	if err == nil || !strings.Contains(err.Error(), `no available formula with the name "nosuchthing"`) {
+	if err == nil || !strings.Contains(err.Error(), `No available formula with the name "nosuchthing".`) {
 		t.Errorf("unknown name: %v", err)
 	}
 	if _, err := runCmd(t, e, "uninstall", "-prefix", prefix, "app"); err != nil {
 		t.Fatal(err)
 	}
 	_, err = runCmd(t, e, "uninstall", "-prefix", prefix, "app")
-	if err == nil || !strings.Contains(err.Error(), "no such keg: "+filepath.Join(prefix, "Cellar/app")) {
+	if err == nil || !strings.Contains(err.Error(), "No such keg: "+filepath.Join(prefix, "Cellar/app")) {
 		t.Errorf("known formula, not installed: %v", err)
 	}
 	if _, err := runCmd(t, e, "uninstall", "-prefix", prefix); err == nil || !strings.Contains(err.Error(), "usage") {
@@ -102,7 +102,7 @@ func TestUninstallWorksOffline(t *testing.T) {
 		t.Error("the keg stayed")
 	}
 	_, err := runCmd(t, e, "uninstall", "-prefix", prefix, "gone")
-	if err == nil || !strings.Contains(err.Error(), "no such keg") {
+	if err == nil || !strings.Contains(err.Error(), "No such keg") {
 		t.Errorf("a missing keg offline: %v", err)
 	}
 }
@@ -275,11 +275,11 @@ func TestUninstallCaskDryRunChangesNothing(t *testing.T) {
 func TestUninstallCaskThatIsNotInstalled(t *testing.T) {
 	_, e, prefix, _ := installedCasks(t)
 	_, err := runCmd(t, e, "uninstall", "-prefix", prefix, "--cask", "nosuch")
-	if err == nil || err.Error() != "Cask 'nosuch' is not installed." {
+	if err == nil || err.Error() != "Cask 'nosuch' is unavailable: No Cask with this name exists." {
 		t.Errorf("err = %v", err)
 	}
-	if _, err := runCmd(t, e, "uninstall", "-prefix", prefix, "--cask", "--force", "nosuch"); err != nil {
-		t.Errorf("--force: %v", err)
+	if _, err := runCmd(t, e, "uninstall", "-prefix", prefix, "--cask", "--force", "nosuch"); err == nil {
+		t.Error("--force must not hide an unavailable cask")
 	}
 	if _, err := runCmd(t, e, "uninstall", "-prefix", prefix, "--cask", "--formula", "jq"); err == nil {
 		t.Error("--cask and --formula together should fail")

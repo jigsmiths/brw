@@ -52,7 +52,6 @@ func pinOrUnpin(e *env, verb string, args []string) error {
 
 	type target struct{ name, rack string }
 	var targets []target
-	var unknown []error
 	for _, n := range names {
 		rack, err := finder.Find(n)
 		var missing *racks.NoSuchKegError
@@ -60,13 +59,10 @@ func pinOrUnpin(e *env, verb string, args []string) error {
 		case errors.As(err, &missing):
 			targets = append(targets, target{name: filepath.Base(missing.Path)})
 		case err != nil:
-			unknown = append(unknown, err)
+			return e.brewLookup(context.Background(), prefix, lookupAny, err)
 		default:
 			targets = append(targets, target{name: rack, rack: rack})
 		}
-	}
-	if len(unknown) > 0 {
-		return errors.Join(unknown...)
 	}
 
 	return withRoot(prefix, *journal, func(root *fsx.Root) error {
