@@ -68,11 +68,18 @@ func installCommand(e *env, args []string) error {
 	home, _ := os.UserHomeDir()
 	e.caskOpts = dirs.options(fs, home)
 	e.caskOpts.force, e.caskOpts.adopt = force, *adopt
-	r, err := e.resolve(context.Background(), prefix, names, formulaOnly, caskOnly, e.installUnknown(formulaOnly, caskOnly))
+	ctx := context.Background()
+	r, err := e.resolve(ctx, prefix, names, formulaOnly, caskOnly, func(string) {})
 	if err != nil {
 		return err
 	}
-	failures := append(r.failures, r.neitherSummary()...)
+	if len(r.missing) > 0 {
+		return e.reportMissing(ctx, prefix, r.missing[0], formulaOnly, caskOnly)
+	}
+	failures := r.failures
+	if len(r.refused) > 0 {
+		failures = append(failures, alreadyReported{})
+	}
 	if len(r.formulae) > 0 {
 		failures = append(failures, installFormulae(e, prefix, *journal, dryRun, *head, r))
 	}
@@ -91,19 +98,16 @@ type resolved struct {
 	failures    []error
 
 	missing, refused []string
-	total            int
 }
 
-// tapRefused is a failure whose reason was already printed when the tap was refused.
-type tapRefused struct{}
+type alreadyReported struct{}
 
-func (tapRefused) Error() string      { return "tap refused" }
-func (tapRefused) report(_ io.Writer) {}
+func (alreadyReported) Error() string      { return "already reported" }
+func (alreadyReported) report(_ io.Writer) {}
 
 func (e *env) resolve(ctx context.Context, prefix string, names []string, formulaOnly, caskOnly bool, onUnknown func(name string)) (resolved, error) {
 	var r resolved
 	var err error
-	r.total = len(names)
 	failed, err := e.trustNamed(ctx, prefix, names, formulaOnly, caskOnly)
 	if err != nil {
 		return r, err
@@ -168,25 +172,6 @@ func (e *env) resolve(ctx context.Context, prefix string, names []string, formul
 		r.missing = append(r.missing, name)
 	}
 	return r, nil
-}
-
-func (e *env) installUnknown(formulaOnly, caskOnly bool) func(name string) {
-	kind := "formula or cask"
-	switch {
-	case formulaOnly:
-		kind = "formula"
-	case caskOnly:
-		kind = "cask"
-	}
-	return func(name string) { ui.Errorf(e.err, "no available %s with the name %q", kind, name) }
-}
-
-func (r resolved) neitherSummary() []error {
-	unknown := len(r.missing) + len(r.refused)
-	if unknown == 0 {
-		return nil
-	}
-	return []error{fmt.Errorf("%d of %d names are neither a formula nor a cask", unknown, r.total)}
 }
 
 func (e *env) tapMissing(ctx context.Context, prefix string, r *resolved, names []string) (err error) {

@@ -1,6 +1,8 @@
 package cellar
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,6 +81,52 @@ func TestFormatAbv(t *testing.T) {
 		if got := FormatAbv(tt.files, tt.size); got != tt.want {
 			t.Errorf("FormatAbv(%d, %d) = %q, want %q", tt.files, tt.size, got, tt.want)
 		}
+	}
+}
+
+func TestStats(t *testing.T) {
+	root := t.TempDir()
+	cellar := filepath.Join(root, "Cellar")
+	writeFile(t, filepath.Join(cellar, "a/1.0/f"), strings.Repeat("x", 10))
+	if err := os.MkdirAll(filepath.Join(cellar, "b/1.0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(cellar, "a/1.0/f"), filepath.Join(cellar, "b/1.0/g")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(cellar, "b/2.0/h"), "12345")
+	writeFile(t, filepath.Join(cellar, ".hidden/1.0/z"), "abc")
+	if err := os.MkdirAll(filepath.Join(cellar, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	symlink(t, "a", filepath.Join(cellar, "link"))
+
+	kegs, files, size, err := Prefix(root).Stats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kegs != 2 {
+		t.Errorf("kegs = %d, want 2", kegs)
+	}
+	if files != 4 {
+		t.Errorf("files = %d, want 4", files)
+	}
+	want := int64(10 + 5 + 3)
+	for _, p := range []string{"", "a", "a/1.0", "b", "b/1.0", "b/2.0", "empty", ".hidden", ".hidden/1.0", "link"} {
+		fi, err := os.Lstat(filepath.Join(cellar, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want += fi.Size()
+	}
+	if size != want {
+		t.Errorf("size = %d, want %d", size, want)
+	}
+}
+
+func TestStatsWithoutCellar(t *testing.T) {
+	if _, _, _, err := Prefix(t.TempDir()).Stats(); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("err = %v, want not exist", err)
 	}
 }
 

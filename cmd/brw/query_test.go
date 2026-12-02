@@ -445,8 +445,8 @@ func TestInfo(t *testing.T) {
 	if _, err := runCmd(t, e, "info", append([]string{"nosuchformula"}, flags...)...); err == nil {
 		t.Error("an unknown formula should fail")
 	}
-	if _, err := runCmd(t, e, "info"); err == nil {
-		t.Error("info needs a formula")
+	if _, err := runCmd(t, e, "info", append([]string{"--json"}, flags...)...); err == nil {
+		t.Error("info --json needs a formula")
 	}
 }
 
