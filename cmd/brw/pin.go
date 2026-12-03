@@ -26,8 +26,8 @@ func pinOrUnpin(e *env, verb string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(names) == 0 {
-		return fmt.Errorf("usage: brw %s FORMULA [FORMULA ...]", verb)
+	if err := requireArgs(fs, names); err != nil {
+		return err
 	}
 	prefix, err := filepath.Abs(*prefixArg)
 	if err != nil {

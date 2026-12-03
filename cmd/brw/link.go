@@ -30,8 +30,8 @@ func linkCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(names) == 0 {
-		return errors.New("usage: brw link [--force] [--dry-run] FORMULA [FORMULA ...]")
+	if err := requireArgs(fs, names); err != nil {
+		return err
 	}
 	if overwrite {
 		return errors.New("--overwrite is not supported yet")
@@ -49,8 +49,8 @@ func unlinkCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(names) == 0 {
-		return errors.New("usage: brw unlink [--dry-run] FORMULA [FORMULA ...]")
+	if err := requireArgs(fs, names); err != nil {
+		return err
 	}
 	return linkOrUnlink(e, names, *prefixArg, *journal, dryRun, (*linker).unlink,
 		func(finder racks.Finder, rack string) cellar.Keg {

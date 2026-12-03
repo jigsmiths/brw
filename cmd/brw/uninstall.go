@@ -31,8 +31,8 @@ func uninstallCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(names) == 0 {
-		return errors.New("usage: brw uninstall [--formula|--cask] [--force] [--ignore-dependencies] [--verbose] [--debug] [--dry-run] NAME [NAME ...]")
+	if err := requireArgs(fs, names); err != nil {
+		return err
 	}
 	formulaOnly, caskOnly, err := kinds()
 	if err != nil {

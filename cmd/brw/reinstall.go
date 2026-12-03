@@ -25,8 +25,8 @@ func reinstallCommand(e *env, args []string) error {
 	}
 	e.setTracing(*trace)
 	e.keepTmp = *keepTmp
-	if len(names) == 0 {
-		return errors.New("usage: brw reinstall [--formula|--cask] [--verbose] [--debug] [--keep-tmp] [--dry-run] NAME [NAME ...]")
+	if err := requireArgs(fs, names); err != nil {
+		return err
 	}
 	formulaOnly, caskOnly, err := kinds()
 	if err != nil {

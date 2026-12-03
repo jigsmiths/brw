@@ -30,6 +30,9 @@ func parse(fs *flagSet, args []string) ([]string, error) {
 		return nil, errHelpShown
 	}
 	if err != nil {
+		if name, ok := strings.CutPrefix(err.Error(), "invalid option: "); ok {
+			return nil, helpInvalidOption{fs.name, name}
+		}
 		return nil, err
 	}
 	fs.e.quiet, fs.e.verbose, fs.e.debug = fs.Universal.Quiet, fs.Universal.Verbose, fs.Universal.Debug
@@ -51,6 +54,38 @@ func (e helpUsage) report(w io.Writer) {
 	text, _ := helpFor(e.cmd)
 	_, _ = io.WriteString(w, text+"\n")
 	ui.Error(w, e)
+}
+
+// helpInvalidOption is brew's OptionParser failure: help, then the error with no blank line between.
+type helpInvalidOption struct{ cmd, name string }
+
+func (e helpInvalidOption) Error() string { return "invalid option: " + e.name }
+func (e helpInvalidOption) report(w io.Writer) {
+	text, _ := helpFor(e.cmd)
+	_, _ = io.WriteString(w, text)
+	ui.Error(w, e)
+}
+
+var requiredArgKind = map[string]string{
+	"search":    "text or regex",
+	"uses":      "formula",
+	"pin":       installedKind,
+	"unpin":     installedKind,
+	"link":      installedKind,
+	"unlink":    installedKind,
+	"uninstall": installedKind,
+	"reinstall": "formula or cask",
+	"install":   "formula or cask",
+	"untap":     "tap",
+}
+
+const installedKind = "installed formula or installed cask"
+
+func requireArgs(fs *flagSet, args []string) error {
+	if len(args) > 0 {
+		return nil
+	}
+	return helpUsage{fs.name, "This command requires at least 1 " + requiredArgKind[fs.name] + " argument."}
 }
 
 func jsonFlag(fs *flagSet, bare string) func() (jsonVersion, error) {
