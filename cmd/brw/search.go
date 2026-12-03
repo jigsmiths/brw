@@ -22,6 +22,9 @@ func searchCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := requireArgs(fs, pos); err != nil {
+		return err
+	}
 	if len(pos) != 1 {
 		return errors.New("usage: brw search [--formula|--cask] [--desc] TEXT|/REGEX/")
 	}

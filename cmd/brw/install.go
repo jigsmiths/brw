@@ -48,8 +48,8 @@ func installCommand(e *env, args []string) error {
 	}
 	e.setTracing(*trace)
 	e.keepTmp = *keepTmp
-	if len(names) == 0 {
-		return errors.New("usage: brw install [--formula|--cask] [--HEAD] [--force] [--adopt] [--appdir=DIR] [--keyboard-layoutdir=DIR] [--verbose] [--debug] [--keep-tmp] [--dry-run] NAME [NAME ...]")
+	if err := requireArgs(fs, names); err != nil {
+		return err
 	}
 	formulaOnly, caskOnly, err := kinds()
 	if err != nil {
