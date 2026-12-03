@@ -242,12 +242,14 @@ func TestExtractDmg(t *testing.T) {
 		if out, err := exec.Command("hdiutil", "create", "-quiet", "-srcfolder", src, "-volname", "Slack", "-format", format, file).CombinedOutput(); err != nil {
 			t.Skipf("cannot make a disk image: %v %s", err, out)
 		}
+		detachCreatedImage(t, root)
 		dest := filepath.Join(root, format, "slack", "1.0")
 		if err := os.MkdirAll(dest, 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := Extract(context.Background(), file, dest); err != nil {
 			t.Errorf("%s: %v", format, err)
+			detachImagesUnder(t, root)
 			continue
 		}
 		wantTree(t, dest, "README", "Slack.app/", "Slack.app/Contents/", "Slack.app/Contents/Info.plist")
@@ -256,6 +258,7 @@ func TestExtractDmg(t *testing.T) {
 		}
 		if leaked := attachedImagesUnder(t, root); len(leaked) > 0 {
 			t.Errorf("%s: the disk image is still attached: %v", format, leaked)
+			detachImagesUnder(t, root)
 		}
 	}
 }
@@ -290,6 +293,16 @@ func attachedImagesUnder(t *testing.T, dir string) map[string]string {
 		}
 	}
 	return images
+}
+
+// On macOS 27.2 hdiutil create can leave the new image attached, which makes a later attach fail.
+func detachCreatedImage(t *testing.T, dir string) {
+	t.Helper()
+	for dev := range attachedImagesUnder(t, dir) {
+		if out, err := exec.Command("hdiutil", "detach", "-force", dev).CombinedOutput(); err != nil {
+			t.Fatalf("hdiutil detach %s: %v: %s", dev, err, out)
+		}
+	}
 }
 
 func detachImagesUnder(t *testing.T, dir string) {
