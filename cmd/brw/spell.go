@@ -16,9 +16,11 @@ const (
 	suggestTypoRatio        = 0.25
 )
 
+func spellNormalize(s string) string { return strings.ReplaceAll(strings.ToLower(s), "@", "") }
+
 // spellSuggestions mirrors Ruby's DidYouMean::SpellChecker, which brew uses for "Did you mean ...?".
 func spellSuggestions(dictionary []string, input string) []string {
-	normalized := strings.ToLower(input)
+	normalized := spellNormalize(input)
 	threshold := suggestShortThreshold
 	if len([]rune(normalized)) > suggestShortInputLength {
 		threshold = suggestLongThreshold
@@ -29,7 +31,7 @@ func spellSuggestions(dictionary []string, input string) []string {
 	}
 	var words []scored
 	for _, w := range dictionary {
-		if jaroWinkler(strings.ToLower(w), normalized) >= threshold && w != input {
+		if jaroWinkler(spellNormalize(w), normalized) >= threshold && w != input {
 			words = append(words, scored{w, jaroWinkler(w, normalized)})
 		}
 	}
@@ -48,7 +50,7 @@ func spellSuggestions(dictionary []string, input string) []string {
 	typoLimit := int(math.Ceil(float64(len([]rune(normalized))) * suggestTypoRatio))
 	var out []string
 	for _, w := range words {
-		if levenshtein(strings.ToLower(w.word), normalized) <= typoLimit {
+		if levenshtein(spellNormalize(w.word), normalized) <= typoLimit {
 			out = append(out, w.word)
 		}
 	}
@@ -56,7 +58,7 @@ func spellSuggestions(dictionary []string, input string) []string {
 		return out
 	}
 	for _, w := range words {
-		lw := strings.ToLower(w.word)
+		lw := spellNormalize(w.word)
 		length := min(len([]rune(normalized)), len([]rune(lw)))
 		if levenshtein(lw, normalized) < length {
 			return []string{w.word}

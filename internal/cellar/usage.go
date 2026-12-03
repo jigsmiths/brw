@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -14,8 +15,49 @@ import (
 // hard links once, directories and directory symlinks add size but are not
 // files, .DS_Store is not a file.
 func (k Keg) Usage() (files int, size int64, err error) {
+	return usageOf(k.Path)
+}
+
+func (p Prefix) Stats() (kegs, files int, size int64, err error) {
+	root, err := filepath.EvalSymlinks(p.cellarDir())
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	if kegs, err = countRacks(root); err != nil {
+		return 0, 0, 0, err
+	}
+	files, size, err = usageOf(root)
+	return kegs, files, size, err
+}
+
+// countRacks skips symlinks, dot entries and racks with no version, as brew's Formula.racks does.
+func countRacks(cellar string) (int, error) {
+	entries, err := os.ReadDir(cellar)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		versions, err := os.ReadDir(filepath.Join(cellar, e.Name()))
+		if err != nil {
+			return 0, err
+		}
+		if slices.ContainsFunc(versions, func(v fs.DirEntry) bool {
+			fi, err := os.Stat(filepath.Join(cellar, e.Name(), v.Name()))
+			return err == nil && fi.IsDir()
+		}) {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func usageOf(root string) (files int, size int64, err error) {
 	seen := map[[2]any]bool{} // device and inode; field types differ by platform
-	err = filepath.WalkDir(k.Path, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

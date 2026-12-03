@@ -58,7 +58,7 @@ func reinstallCommand(e *env, args []string) error {
 		failures = append(failures, e.unavailableName(ctx, prefix, name, formulaOnly))
 	}
 	if len(r.refused) > 0 {
-		failures = append(failures, tapRefused{})
+		failures = append(failures, alreadyReported{})
 	}
 	return errors.Join(failures...)
 }

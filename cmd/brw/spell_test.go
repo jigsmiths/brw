@@ -46,6 +46,20 @@ func TestSpellSuggestions(t *testing.T) {
 	}
 }
 
+// Ruby drops "@" before comparing, so versioned names are compared by their base.
+func TestSpellSuggestionsIgnoreAt(t *testing.T) {
+	dict := strings.Fields("bpython ipython cython jython python@3.12 python@3.13 python-lsp-server node nodenv node@24 node@22 node@20 nodebox")
+	cases := map[string][]string{
+		"python@2": {"ipython", "bpython", "jython", "cython"},
+		"node@99":  {"node", "nodenv", "node@20", "node@22", "node@24"},
+	}
+	for input, want := range cases {
+		if got := spellSuggestions(dict, input); !slices.Equal(got, want) {
+			t.Errorf("spellSuggestions(%q) = %v, want %v", input, got, want)
+		}
+	}
+}
+
 func TestOrSentence(t *testing.T) {
 	for want, words := range map[string][]string{
 		"": nil, "a": {"a"}, "a or b": {"a", "b"}, "a, b or c": {"a", "b", "c"},

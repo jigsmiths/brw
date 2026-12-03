@@ -424,19 +424,23 @@ func installedRack(loc locations, name string) (string, bool) {
 	return filepath.Base(rack), true
 }
 
+// formulaDictionary is brew's Formula.names + Formula.full_names, the words its spelling suggestions draw on.
+func formulaDictionary(idx *api.Index) []string {
+	var bare, full []string
+	for _, f := range idx.Formulae() {
+		bare = append(bare, f.Name)
+		if f.FullName != f.Name {
+			full = append(full, f.FullName)
+		}
+	}
+	slices.Sort(bare)
+	return slices.Compact(slices.Concat(bare, full))
+}
+
 func (e *env) formulaHint(loc locations, idx *api.Index, name string) string {
 	var hint string
 	if idx != nil {
-		var bare, full []string
-		for _, f := range idx.Formulae() {
-			bare = append(bare, f.Name)
-			if f.FullName != f.Name {
-				full = append(full, f.FullName)
-			}
-		}
-		slices.Sort(bare)
-		dictionary := slices.Compact(slices.Concat(bare, full))
-		if s := spellSuggestions(dictionary, name); len(s) > 0 {
+		if s := spellSuggestions(formulaDictionary(idx), name); len(s) > 0 {
 			hint = " Did you mean " + orSentence(s) + "?"
 		}
 	}

@@ -320,16 +320,48 @@ func TestInstallCaskDryRunChangesNothing(t *testing.T) {
 func TestInstallNamesThatAreNeither(t *testing.T) {
 	s := newStore(t)
 	s.formula(jqBottle(), nil, nil)
+	s.formula(installtest.Bottle{Name: "nosuchthing-tools", Version: "1.0"}, nil, nil)
+	s.appCask("nosuchthing-app")
 	e, prefix := s.env()
-	_, err := runCmd(t, e, "install", "-prefix", prefix, "jq", "nosuchthing")
-	if err == nil || !strings.Contains(err.Error(), "1 of 2 names are neither a formula nor a cask") {
-		t.Errorf("err = %v", err)
+	run := func(args ...string) jsonRun {
+		e.err = &bytes.Buffer{}
+		return runJSON(t, e, "install", append([]string{"-prefix", prefix}, args...)...)
 	}
-	if w := e.err.(*bytes.Buffer).String(); !strings.Contains(w, `Error: no available formula or cask with the name "nosuchthing"`) {
-		t.Errorf("stderr = %q", w)
+
+	const searched = "==> Searching for similarly named formulae and casks...\n"
+	const formulae = "==> Formulae\nnosuchthing-tools\n\nTo install nosuchthing-tools, run:\n  brw install nosuchthing-tools\n"
+	const casks = "==> Casks\nnosuchthing-app\n\nTo install nosuchthing-app, run:\n  brw install --cask nosuchthing-app\n"
+	const warning = "Warning: No available formula with the name \"nosuchthing\". Did you mean nosuchthing-tools?\n"
+
+	// brew stops at the first unknown name: it warns once, searches once and installs nothing.
+	got := run("jq", "nosuchthing", "nosuchthing2")
+	if want := searched + formulae + "\n" + casks; got.status != 1 || got.stdout != want || got.stderr != warning {
+		t.Errorf("status %d\nstdout %q\nstderr %q\nwant stdout %q\nwant stderr %q", got.status, got.stdout, got.stderr, want, warning)
 	}
-	if !exists(t, prefix, "Cellar/jq/1.0") {
-		t.Error("jq should be installed anyway")
+	if exists(t, prefix, "Cellar/jq") {
+		t.Error("jq was installed although a name was unavailable")
+	}
+
+	cases := []struct {
+		args           []string
+		stdout, stderr string
+	}{
+		{[]string{"NoSuchThing"}, searched + formulae + "\n" + casks, warning},
+		{[]string{"--formula", "nosuchthing"}, "==> Searching for similarly named formulae...\n" + formulae, warning},
+		{[]string{"--cask", "nosuchthing"}, "==> Searching for similarly named casks...\n" + casks,
+			"Warning: Cask 'nosuchthing' is unavailable: No Cask with this name exists.\n"},
+		{[]string{"zzqqxx"}, searched, "Warning: No available formula with the name \"zzqqxx\".\nError: No formulae or casks found for zzqqxx.\n"},
+		{[]string{"--formula", "zzqqxx"}, "==> Searching for similarly named formulae...\n",
+			"Warning: No available formula with the name \"zzqqxx\".\nError: No formulae found for zzqqxx.\n"},
+		{[]string{"--cask", "zzqqxx"}, "==> Searching for similarly named casks...\n",
+			"Warning: Cask 'zzqqxx' is unavailable: No Cask with this name exists.\nError: No casks found for zzqqxx.\n"},
+		{[]string{"homebrew/core/nosuchthing"}, "", "Warning: No available formula or cask with the name \"homebrew/core/nosuchthing\".\n"},
+		{[]string{"updog"}, "", "Error: What's updog?\n"},
+	}
+	for _, c := range cases {
+		if got := run(c.args...); got.status != 1 || got.stdout != c.stdout || got.stderr != c.stderr {
+			t.Errorf("install %v: status %d\nstdout %q\nstderr %q\nwant stdout %q\nwant stderr %q", c.args, got.status, got.stdout, got.stderr, c.stdout, c.stderr)
+		}
 	}
 	if _, err := runCmd(t, e, "install", "-prefix", prefix, "--formula", "--cask", "jq"); err == nil {
 		t.Error("--formula with --cask accepted")

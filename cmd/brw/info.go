@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -44,6 +45,9 @@ func infoCommand(e *env, args []string) error {
 	}
 	if *installed && asJSON == jsonOff {
 		return errors.New("info --installed without --json is not supported yet")
+	}
+	if len(names) == 0 && !*installed && asJSON == jsonOff {
+		return e.printStatistics(*prefix)
 	}
 	if len(names) == 0 && !*installed {
 		return errors.New("usage: brw info [--formula|--cask] [--json[=v1|v2]] [--installed] NAME [NAME ...]")
@@ -285,6 +289,19 @@ func (e *env) caskInfoEnv(prefix string, casks *api.CaskIndex, kegs []cellar.Keg
 	_, statErr := os.Stat(rosettaRuntime)
 	env.Rosetta = statErr == nil
 	return env, nil
+}
+
+// printStatistics prints nothing without a Cellar, as brew does.
+func (e *env) printStatistics(prefix string) error {
+	kegs, files, size, err := cellar.Prefix(prefix).Stats()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(e.out, "%d %s, %s\n", kegs, plural(kegs, "keg", "kegs"), cellar.FormatAbv(files, size))
+	return err
 }
 
 const rosettaRuntime = "/Library/Apple/usr/libexec/oah/libRosettaRuntime"
