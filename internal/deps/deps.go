@@ -159,6 +159,36 @@ func (r *Resolver) declared(name string) ([]string, error) {
 	return out, nil
 }
 
+// Test lists the test dependencies that a build has to install, which Declared leaves out.
+func (r *Resolver) Test(name string) ([]string, error) {
+	f, err := r.formula(name)
+	if err != nil {
+		return nil, err
+	}
+	g, err := f.ForTag(r.tag)
+	if err != nil {
+		return nil, err
+	}
+	names := slices.Clone(g.TestDependencies)
+	for _, u := range g.UsesFromMacOS {
+		if slices.Contains(u.Tags, "test") && r.needsReal(u) {
+			names = append(names, u.Name)
+		}
+	}
+	var out []string
+	for _, n := range names {
+		d, ok := r.idx.Lookup(n)
+		if !ok {
+			return nil, fmt.Errorf("dependency %q of %s: %w", n, f.Name, NotFound(r.idx, n))
+		}
+		if !slices.Contains(out, d.Name) {
+			out = append(out, d.Name)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 // Declared lists the direct dependencies in the order the formula names them.
 func (r *Resolver) Declared(name string) ([]string, error) { return r.declared(name) }
 

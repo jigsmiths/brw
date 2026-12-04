@@ -43,6 +43,7 @@ type Installer struct {
 	Log                     io.Writer
 	Stdin                   io.Reader
 	Verbose, Debug, KeepTmp bool
+	Quiet                   bool
 	Debrew                  *debrew.Console
 	OS                      string // runtime.GOOS if empty
 	User                    string
@@ -306,10 +307,25 @@ func (in *Installer) finish(it Item, keg string, aliases []string, old *oldKegs)
 		in.logf("    %s: %s", abs, result.Size)
 	}
 	k := link.Keg{Name: f.Name, Version: it.PkgVersion, Aliases: aliases}
+	linker := in.Linker
+	if it.Overwrite {
+		overwriting := *in.Linker
+		overwriting.Overwrite = true
+		linker = &overwriting
+	}
+	if it.SkipLink && !in.Quiet {
+		in.logf("==> Skipping 'link' on request\nYou can run it manually using:\n  brw link %s", f.FullName)
+	}
 	if !it.Link {
-		result.LinkErr = in.Linker.Optlink(k)
-	} else if result.LinkErr = in.Linker.Link(k); result.LinkErr == nil {
+		result.LinkErr = linker.Optlink(k)
+	} else if result.LinkErr = linker.Link(k); result.LinkErr == nil {
 		result.Linked = true
+	}
+	if it.SkipPostInstall {
+		if !in.Quiet {
+			in.logf("==> Skipping 'post_install' on request\nYou can run it manually using:\n  brw postinstall %s", f.FullName)
+		}
+		return result
 	}
 	if err := in.restoreEtcVar(keg); err != nil {
 		result.PostInstallErr = err

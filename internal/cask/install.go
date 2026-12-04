@@ -43,23 +43,24 @@ type Installer struct {
 	// CacheDir is the download cache that step sandboxes may write to; unlike Fetcher it is set on every installer.
 	CacheDir string
 	// Self is the brw that sandboxed steps run as their child, resolved before a self-upgrade unlinks the prefix's brw.
-	Self        string
-	Log         io.Writer
-	Warn        io.Writer
-	Now         func() time.Time
-	Sleep       func(time.Duration)
-	Version     string
-	APIPath     string
-	Config      Config
-	Exec        Exec
-	Run         sudo.Runner
-	Kill        func(pid int, sig syscall.Signal) error
-	Verbose     bool
-	Debug       bool
-	FindService func(ctx context.Context, label string, privilege sudo.Privilege) (bool, error)
-	Adopt       bool
-	Force       bool
-	Sandbox     poststep.SandboxMode
+	Self         string
+	Log          io.Writer
+	Warn         io.Writer
+	Now          func() time.Time
+	Sleep        func(time.Duration)
+	Version      string
+	APIPath      string
+	Config       Config
+	Exec         Exec
+	Run          sudo.Runner
+	Kill         func(pid int, sig syscall.Signal) error
+	Verbose      bool
+	Debug        bool
+	FindService  func(ctx context.Context, label string, privilege sudo.Privilege) (bool, error)
+	Adopt        bool
+	Force        bool
+	AsDependency bool
+	Sandbox      poststep.SandboxMode
 	// RuntimeDeps lists what the receipt records; nil records none.
 	RuntimeDeps func(api.Cask) (RuntimeDependencies, error)
 	// SatisfyDependencies installs what c needs; nil leaves it to the caller, and Install then fails if it is missing.
@@ -101,29 +102,29 @@ func (in *Installer) warnf(format string, args ...any) {
 }
 
 func (in *Installer) Install(ctx context.Context, c api.Cask) error {
-	return in.install(ctx, c, true)
+	return in.install(ctx, c, !in.AsDependency, true)
 }
 
 // InstallAsDependency records that another cask needs c, as brew does, so it is not on request.
 // Its own dependencies are not satisfied: they are in the list of the cask that asked for it.
 func (in *Installer) InstallAsDependency(ctx context.Context, c api.Cask) error {
-	return in.install(ctx, c, false)
+	return in.install(ctx, c, false, false)
 }
 
-func (in *Installer) install(ctx context.Context, c api.Cask, onRequest bool) error {
+func (in *Installer) install(ctx context.Context, c api.Cask, onRequest, topLevel bool) error {
 	c, err := c.ForLanguages(in.Config.preferredLanguages())
 	if err != nil {
 		return err
 	}
-	return in.withLifecycle(c.Token, rubyStrings(c.Names), func() error { return in.installCask(ctx, c, onRequest) })
+	return in.withLifecycle(c.Token, rubyStrings(c.Names), func() error { return in.installCask(ctx, c, onRequest, topLevel) })
 }
 
-func (in *Installer) installCask(ctx context.Context, c api.Cask, onRequest bool) (err error) {
+func (in *Installer) installCask(ctx context.Context, c api.Cask, onRequest, topLevel bool) (err error) {
 	p, links, file, err := in.prepare(ctx, c, nil)
 	if err != nil {
 		return err
 	}
-	if onRequest {
+	if topLevel {
 		if err := in.satisfyDependencies(ctx, c); err != nil {
 			return err
 		}

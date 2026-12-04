@@ -93,6 +93,7 @@ type Formula struct {
 	Bottle                        struct{ Stable Bottle }       `json:"bottle"`
 	Dependencies                  []string                      `json:"dependencies"`
 	BuildDependencies             []string                      `json:"build_dependencies"`
+	TestDependencies              []string                      `json:"test_dependencies"`
 	RecommendedDependencies       []string                      `json:"recommended_dependencies"`
 	OptionalDependencies          []string                      `json:"optional_dependencies"`
 	UsesFromMacOS                 []UsesFromMacOS               `json:"uses_from_macos"`
@@ -188,15 +189,19 @@ func (f Formula) ForTag(tag string) (Formula, error) {
 		return f, nil
 	}
 	var o struct {
-		Dependencies  *[]string        `json:"dependencies"`
-		UsesFromMacOS *[]UsesFromMacOS `json:"uses_from_macos"`
-		KegOnly       *bool            `json:"keg_only"`
+		Dependencies     *[]string        `json:"dependencies"`
+		TestDependencies *[]string        `json:"test_dependencies"`
+		UsesFromMacOS    *[]UsesFromMacOS `json:"uses_from_macos"`
+		KegOnly          *bool            `json:"keg_only"`
 	}
 	if err := json.Unmarshal(raw, &o); err != nil {
 		return f, fmt.Errorf("%s variation %s: %w", f.Name, tag, err)
 	}
 	if o.Dependencies != nil {
 		f.Dependencies = *o.Dependencies
+	}
+	if o.TestDependencies != nil {
+		f.TestDependencies = *o.TestDependencies
 	}
 	if o.UsesFromMacOS != nil {
 		f.UsesFromMacOS = *o.UsesFromMacOS

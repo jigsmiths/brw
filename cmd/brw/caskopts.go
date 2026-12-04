@@ -13,7 +13,7 @@ type caskOptions struct {
 	explicit  map[cask.DirKey]string
 	languages []string
 	force, adopt, skipBinaries, requireSHA,
-	skipCaskDeps bool
+	skipCaskDeps, asDependency bool
 }
 
 type caskFlags struct {

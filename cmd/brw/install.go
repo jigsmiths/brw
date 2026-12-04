@@ -36,6 +36,7 @@ func installCommand(e *env, args []string) error {
 	kinds := kindFlags(fs)
 	dirs := caskDirFlags(fs)
 	switches := caskSwitchFlags(fs)
+	formulaSwitches := formulaSwitchFlags(fs)
 	adopt := fs.Bool("adopt", false, "take over apps already in the app folder")
 	var force bool
 	fs.BoolVar(&force, "force", false, "when installing casks, overwrite existing files")
@@ -49,11 +50,14 @@ func installCommand(e *env, args []string) error {
 	}
 	e.setTracing(*trace)
 	e.keepTmp = *keepTmp
-	if err := requireArgs(fs, names); err != nil {
-		return err
-	}
 	formulaOnly, caskOnly, err := kinds()
 	if err != nil {
+		return err
+	}
+	if err := rejectFormulaSwitches(fs, caskOnly); err != nil {
+		return err
+	}
+	if err := requireArgs(fs, names); err != nil {
 		return err
 	}
 	if err := switches.rejectWithFormula(fs, formulaOnly); err != nil {
@@ -73,6 +77,10 @@ func installCommand(e *env, args []string) error {
 	e.caskOpts = dirs.options(fs, home)
 	e.caskOpts.force, e.caskOpts.adopt = force, *adopt
 	switches.apply(fs, &e.caskOpts)
+	e.caskOpts.asDependency = formulaSwitches.AllAsDependency
+	if formulaSwitches.IgnoreDependencies {
+		ui.Warningf(e.err, "%s", ignoreDependenciesWarning)
+	}
 	ctx := context.Background()
 	r, err := e.resolve(ctx, prefix, names, formulaOnly, caskOnly, func(string) {})
 	if err != nil {
@@ -86,7 +94,7 @@ func installCommand(e *env, args []string) error {
 		failures = append(failures, alreadyReported{})
 	}
 	if len(r.formulae) > 0 {
-		failures = append(failures, installFormulae(e, prefix, *journal, dryRun, *head, r))
+		failures = append(failures, installFormulae(e, prefix, *journal, dryRun, *head, *formulaSwitches, r))
 	}
 	if len(r.casks) > 0 {
 		failures = append(failures, installCasks(e, prefix, *journal, dryRun, *trace, r.casks))
@@ -313,7 +321,7 @@ func (e *env) newPlanner(prefix string, idx *api.Index, client *api.Client, kegs
 	}
 }
 
-func installFormulae(e *env, prefix, journal string, dryRun, head bool, r resolved) error {
+func installFormulae(e *env, prefix, journal string, dryRun, head bool, opts install.Options, r resolved) error {
 	idx, client := r.idx, r.client
 	names := slices.Clone(r.formulae)
 	var asDependency []string
@@ -329,6 +337,7 @@ func installFormulae(e *env, prefix, journal string, dryRun, head bool, r resolv
 	}
 	planner := e.newPlanner(prefix, idx, client, kegs)
 	planner.AsDependency = asDependency
+	planner.Options = opts
 	if head {
 		planner.HeadNames = r.formulae
 	}
@@ -350,6 +359,11 @@ func installFormulae(e *env, prefix, journal string, dryRun, head bool, r resolv
 	for _, it := range plan.Items {
 		for _, w := range it.Warnings {
 			ui.Warningf(e.err, "%s", w)
+		}
+	}
+	if !dryRun {
+		for _, name := range plan.Satisfied {
+			_, _ = fmt.Fprintf(e.out, "All dependencies for %s are satisfied.\n", name)
 		}
 	}
 	if len(plan.Items) == 0 {
@@ -430,7 +444,7 @@ func runInstall(e *env, root *fsx.Root, prefix, downloads string, plan *install.
 		Log:     e.out,
 		User:    os.Getenv("USER"),
 		Sandbox: poststep.Sandboxed,
-		Stdin:   e.input(), Verbose: e.verbose, Debug: e.debug, KeepTmp: e.keepTmp, Debrew: e.debrew(),
+		Stdin:   e.input(), Verbose: e.verbose, Debug: e.debug, KeepTmp: e.keepTmp, Quiet: e.quiet, Debrew: e.debrew(),
 
 		SBOMCreator: sbomCreator(),
 	}
@@ -500,7 +514,7 @@ func printCaveats(e *env, plan *install.Plan, results []install.Result, prefix s
 	}
 	header := false
 	for _, it := range plan.Items {
-		if !installed[it.Formula.Name] {
+		if !installed[it.Formula.Name] || !it.OnRequest {
 			continue
 		}
 		text := info.Caveats(it.Formula, prefix)
