@@ -25,9 +25,14 @@ import (
 )
 
 type Config struct {
-	Languages []string
-	Explicit  map[DirKey]string
-	Env       map[DirKey]string
+	Languages         []string
+	ExplicitLanguages []string
+	Explicit          map[DirKey]string
+	Env               map[DirKey]string
+}
+
+func (c Config) preferredLanguages() []string {
+	return slices.Concat(c.ExplicitLanguages, c.Languages)
 }
 
 type Installer struct {
@@ -58,7 +63,8 @@ type Installer struct {
 	// RuntimeDeps lists what the receipt records; nil records none.
 	RuntimeDeps func(api.Cask) (RuntimeDependencies, error)
 	// SatisfyDependencies installs what c needs; nil leaves it to the caller, and Install then fails if it is missing.
-	SatisfyDependencies func(ctx context.Context, c api.Cask) error
+	SatisfyDependencies        func(ctx context.Context, c api.Cask) error
+	SkipBinaries, SkipCaskDeps bool
 
 	predecessor, successor []move
 	upgrading              bool
@@ -105,6 +111,10 @@ func (in *Installer) InstallAsDependency(ctx context.Context, c api.Cask) error 
 }
 
 func (in *Installer) install(ctx context.Context, c api.Cask, onRequest bool) error {
+	c, err := c.ForLanguages(in.Config.preferredLanguages())
+	if err != nil {
+		return err
+	}
 	return in.withLifecycle(c.Token, rubyStrings(c.Names), func() error { return in.installCask(ctx, c, onRequest) })
 }
 
@@ -151,6 +161,9 @@ func (in *Installer) prepare(ctx context.Context, c api.Cask, owned map[string]b
 	p, err := plan(c, in.Where)
 	if err != nil {
 		return installPlan{}, nil, "", err
+	}
+	if in.SkipBinaries {
+		p.links = slices.DeleteFunc(slices.Clone(p.links), func(m move) bool { return m.kind == "binary" })
 	}
 	if artifact := p.sudoArtifact(); artifact != "" && !sudo.Available(ctx, in.runner()) {
 		return installPlan{}, nil, "", brewError("%s: The %s artifact requires sudo, but HOMEBREW_NO_SUDO is set.", c.Token, artifact)
@@ -538,8 +551,25 @@ func (in *Installer) writeConfig(c api.Cask) error {
 	}
 	dirs := orderedDirs(defaults)
 	b := slices.Concat([]byte(`{"default":{"languages":`), langs, []byte(`,`), dirs[1:],
-		[]byte(`,"env":`), orderedDirs(in.Config.Env), []byte(`,"explicit":`), orderedDirs(in.Config.Explicit), []byte(`}`))
+		[]byte(`,"env":`), orderedDirs(in.Config.Env), []byte(`,"explicit":`), in.explicitConfig(), []byte(`}`))
 	return in.writeMetadata(c, "config.json", b)
+}
+
+// explicitConfig puts the languages after the directories, as brew's Config.from_args does.
+func (in *Installer) explicitConfig() []byte {
+	dirs := orderedDirs(in.Config.Explicit)
+	if len(in.Config.ExplicitLanguages) == 0 {
+		return dirs
+	}
+	quoted := make([]string, len(in.Config.ExplicitLanguages))
+	for i, l := range in.Config.ExplicitLanguages {
+		quoted[i] = string(jsonString(l))
+	}
+	languages := `"languages":[` + strings.Join(quoted, ",") + `]}`
+	if len(in.Config.Explicit) == 0 {
+		return []byte("{" + languages)
+	}
+	return slices.Concat(dirs[:len(dirs)-1], []byte(","+languages))
 }
 
 func (in *Installer) writeReceipt(c api.Cask, p installPlan, onRequest bool) error {

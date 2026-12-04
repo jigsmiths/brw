@@ -35,6 +35,7 @@ func installCommand(e *env, args []string) error {
 	prefixArg, journal := changeFlags(e, fs, &dryRun)
 	kinds := kindFlags(fs)
 	dirs := caskDirFlags(fs)
+	switches := caskSwitchFlags(fs)
 	adopt := fs.Bool("adopt", false, "take over apps already in the app folder")
 	var force bool
 	fs.BoolVar(&force, "force", false, "when installing casks, overwrite existing files")
@@ -55,6 +56,9 @@ func installCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := switches.rejectWithFormula(fs, formulaOnly); err != nil {
+		return err
+	}
 	if err := dirs.rejectWithFormula(fs, formulaOnly); err != nil {
 		return err
 	}
@@ -68,6 +72,7 @@ func installCommand(e *env, args []string) error {
 	home, _ := os.UserHomeDir()
 	e.caskOpts = dirs.options(fs, home)
 	e.caskOpts.force, e.caskOpts.adopt = force, *adopt
+	switches.apply(fs, &e.caskOpts)
 	ctx := context.Background()
 	r, err := e.resolve(ctx, prefix, names, formulaOnly, caskOnly, func(string) {})
 	if err != nil {

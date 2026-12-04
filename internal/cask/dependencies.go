@@ -40,7 +40,7 @@ func (in *Installer) checkDependencies(c api.Cask) error {
 			return brewError("%s needs the formula %s, which is not installed", c.Token, name)
 		}
 	}
-	if len(c.DependsOn.Cask) == 0 {
+	if len(c.DependsOn.Cask) == 0 || in.SkipCaskDeps {
 		return nil
 	}
 	installed, err := caskroom.Installed(in.Where.Prefix)

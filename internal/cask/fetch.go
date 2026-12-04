@@ -27,12 +27,16 @@ const noCheck = "no_check"
 func Cacheable(c api.Cask) bool { return c.SHA256 != noCheck }
 
 type Fetcher struct {
-	HTTP     *http.Client
-	Dir      string
-	Progress func(label string, done int64, total progress.Size)
+	HTTP       *http.Client
+	Dir        string
+	Progress   func(label string, done int64, total progress.Size)
+	RequireSHA bool
 }
 
 func (f *Fetcher) Fetch(ctx context.Context, c api.Cask) (string, error) {
+	if f.RequireSHA && c.SHA256 == noCheck {
+		return "", fmt.Errorf("%s: Cask '%s' does not have a sha256 checksum defined.\nThis means you have the --require-sha option set, perhaps in your `$HOMEBREW_CASK_OPTS`.", c.Token, c.Token) //nolint:staticcheck // matches brew's error text
+	}
 	if len(c.URLSpecs) > 0 {
 		return "", fmt.Errorf("%s: downloads with url options: %w", c.Token, ErrUnsupported)
 	}
