@@ -16,6 +16,7 @@ import (
 	"github.com/jigsmiths/brw/internal/cellar"
 	"github.com/jigsmiths/brw/internal/deps"
 	"github.com/jigsmiths/brw/internal/tap"
+	"github.com/jigsmiths/brw/internal/ui"
 )
 
 type depSource struct {
@@ -331,10 +332,20 @@ func (e *env) satisfyDependencies(ctx context.Context, prefix, journal string, p
 		names[i] = n.shortName()
 	}
 	_, _ = fmt.Fprintf(e.out, "==> Installing dependencies: %s\n", strings.Join(names, ", "))
+	if e.caskOpts.skipCaskDeps {
+		for _, n := range missing {
+			if n.cask {
+				ui.Warningf(e.err, "`--skip-cask-deps` is set; skipping installation of %s.", n.shortName())
+			}
+		}
+	}
 	var formulae []string
 	for _, n := range missing {
 		if !n.cask {
 			formulae = append(formulae, n.name)
+			continue
+		}
+		if e.caskOpts.skipCaskDeps {
 			continue
 		}
 		dep, err := src.cask(n.name)
@@ -385,7 +396,7 @@ func (e *env) dryRunDependencies(ctx context.Context, prefix, tag string, casks 
 	}
 	var names []string
 	for _, n := range order {
-		if n.cask && !installedDependency(prefix, installed, n) {
+		if n.cask && !e.caskOpts.skipCaskDeps && !installedDependency(prefix, installed, n) {
 			names = append(names, n.name)
 		}
 	}

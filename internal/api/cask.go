@@ -49,11 +49,12 @@ type Cask struct {
 	DisableReplacementFormula     string `json:"disable_replacement_formula"`
 	DisableReplacementCask        string `json:"disable_replacement_cask"`
 
-	DependsOn     CaskDependsOn              `json:"depends_on"`
-	ConflictsWith struct{ Cask []string }    `json:"conflicts_with"`
-	Artifacts     []json.RawMessage          `json:"artifacts"`
-	Rename        []json.RawMessage          `json:"rename"`
-	Variations    map[string]json.RawMessage `json:"variations"`
+	DependsOn          CaskDependsOn              `json:"depends_on"`
+	ConflictsWith      struct{ Cask []string }    `json:"conflicts_with"`
+	Artifacts          []json.RawMessage          `json:"artifacts"`
+	Rename             []json.RawMessage          `json:"rename"`
+	Variations         map[string]json.RawMessage `json:"variations"`
+	LanguageVariations []json.RawMessage          `json:"language_variations"`
 
 	raw json.RawMessage
 }
@@ -112,6 +113,14 @@ func (c Cask) ForTag(tag string) (Cask, error) {
 	if !ok {
 		return c, nil
 	}
+	c, err := c.override(raw)
+	if err != nil {
+		return c, fmt.Errorf("%s variation %s: %w", c.Token, tag, err)
+	}
+	return c, nil
+}
+
+func (c Cask) override(raw json.RawMessage) (Cask, error) {
 	var o struct {
 		Version   *string                     `json:"version"`
 		URL       *string                     `json:"url"`
@@ -123,7 +132,7 @@ func (c Cask) ForTag(tag string) (Cask, error) {
 		Artifacts *[]json.RawMessage          `json:"artifacts"`
 	}
 	if err := json.Unmarshal(raw, &o); err != nil {
-		return c, fmt.Errorf("%s variation %s: %w", c.Token, tag, err)
+		return c, err
 	}
 	set(&c.Version, o.Version)
 	set(&c.URL, o.URL)

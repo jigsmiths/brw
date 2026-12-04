@@ -3,18 +3,90 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/jigsmiths/brw/internal/cask"
 )
 
 type caskOptions struct {
-	explicit     map[cask.DirKey]string
-	force, adopt bool
+	explicit  map[cask.DirKey]string
+	languages []string
+	force, adopt, skipBinaries, requireSHA,
+	skipCaskDeps bool
 }
 
 type caskFlags struct {
 	dirs map[cask.DirKey]*string
+}
+
+const (
+	optBinaries     = "binaries"
+	optNoBinaries   = "no-binaries"
+	optRequireSHA   = "require-sha"
+	optSkipCaskDeps = "skip-cask-deps"
+	optZap          = "zap"
+	optLanguage     = "language"
+)
+
+// caskSwitchOrder is brew's declaration order, which decides which --formula conflict is reported first.
+var caskSwitchOrder = []string{optBinaries, optRequireSHA, optSkipCaskDeps, optZap, optLanguage}
+
+// --zap is accepted and ignored here: brew only acts on it in reinstall.
+type caskSwitches struct {
+	language string
+}
+
+func caskSwitchFlags(fs *flagSet) *caskSwitches {
+	f := &caskSwitches{}
+	fs.Bool(optBinaries, false, "link helper executables (the default)")
+	fs.Bool(optNoBinaries, false, "do not link helper executables")
+	fs.Bool(optRequireSHA, false, "refuse casks that have no checksum")
+	fs.Bool(optSkipCaskDeps, false, "do not install cask dependencies")
+	fs.Bool(optZap, false, "for reinstall, remove all files associated with a cask")
+	fs.StringVar(&f.language, optLanguage, "", "comma-separated languages to prefer")
+	return f
+}
+
+func (*caskSwitches) rejectWithFormula(fs *flagSet, formulaOnly bool) error {
+	if !formulaOnly {
+		return nil
+	}
+	set := map[string]bool{}
+	fs.Visit(func(name string) { set[name] = true })
+	for _, name := range caskSwitchOrder {
+		if set[name] {
+			return helpUsage{fs.name, "Options --formula and --" + name + " are mutually exclusive."}
+		}
+	}
+	return nil
+}
+
+func (f *caskSwitches) apply(fs *flagSet, o *caskOptions) {
+	for w := range strings.FieldsSeq(os.Getenv("HOMEBREW_CASK_OPTS")) {
+		switch w {
+		case "--" + optBinaries:
+			o.skipBinaries = false
+		case "--" + optNoBinaries:
+			o.skipBinaries = true
+		case "--" + optRequireSHA:
+			o.requireSHA = true
+		}
+	}
+	fs.Visit(func(name string) {
+		switch name {
+		case optBinaries:
+			o.skipBinaries = false
+		case optNoBinaries:
+			o.skipBinaries = true
+		case optRequireSHA:
+			o.requireSHA = true
+		case optSkipCaskDeps:
+			o.skipCaskDeps = true
+		case optLanguage:
+			o.languages = slices.DeleteFunc(strings.Split(f.language, ","), func(l string) bool { return l == "" })
+		}
+	})
 }
 
 func flagName(key cask.DirKey) string { return strings.ReplaceAll(string(key), "_", "-") }

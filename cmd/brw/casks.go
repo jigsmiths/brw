@@ -92,16 +92,18 @@ func installCasks(e *env, prefix, journal string, dryRun bool, trace tracing, ca
 	home, _ := os.UserHomeDir()
 	version, _ := buildInfo()
 	where, config := caskWhere(prefix, home, e.caskOpts.explicit)
+	config.ExplicitLanguages = e.caskOpts.languages
 	return withRoot(prefix, journal, func(root *fsx.Root) error {
 		if err := install.MakeStandardDirs(root, e.host.OS); err != nil {
 			return err
 		}
 		in := e.caskInstaller(root, prefix, where.AppDir, home, caskDownloads(client), trace)
 		in.Where, in.Config = where, config
-		in.Fetcher = &cask.Fetcher{Dir: caskDownloads(client)}
+		in.Fetcher = &cask.Fetcher{Dir: caskDownloads(client), RequireSHA: e.caskOpts.requireSHA}
 		in.Now = time.Now
 		in.Version = version
 		in.Adopt, in.Force = e.caskOpts.adopt, e.caskOpts.force
+		in.SkipBinaries, in.SkipCaskDeps = e.caskOpts.skipBinaries, e.caskOpts.skipCaskDeps
 		in.RuntimeDeps = e.runtimeDepsFor(context.Background(), prefix, tag, caskIdx, nil)
 		in.APIPath = filepath.Join(brewCache(), "api", "internal", "packages."+tag+".jws.json")
 		in.SatisfyDependencies = func(ctx context.Context, c api.Cask) error {
