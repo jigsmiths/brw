@@ -1,6 +1,8 @@
 # brw
 
 [![ci](https://github.com/jigsmiths/brw/actions/workflows/ci.yml/badge.svg)](https://github.com/jigsmiths/brw/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/jigsmiths/brw.svg)](https://pkg.go.dev/github.com/jigsmiths/brw)
+[![codecov](https://codecov.io/gh/jigsmiths/brw/graph/badge.svg)](https://codecov.io/gh/jigsmiths/brw)
 
 brw is a Homebrew-compatible package client written in Go. It shares a prefix with `brew`, so you can switch between them for everyday installs and upgrades.
 
