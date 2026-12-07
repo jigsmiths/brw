@@ -11,6 +11,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -23,5 +26,11 @@ jobs:
           install-only: true
       - run: .githooks/pre-commit
         if: matrix.os == 'ubuntu-latest'
-      - run: go test -race ./...
+      - run: go test -race -coverprofile=coverage.out ./...
         if: matrix.os != 'ubuntu-latest'
+      - uses: codecov/codecov-action@v7
+        if: matrix.os != 'ubuntu-latest'
+        with:
+          files: coverage.out
+          use_oidc: true
+          fail_ci_if_error: false
