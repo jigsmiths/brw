@@ -15,6 +15,7 @@ import (
 	"github.com/jigsmiths/brw/internal/caskroom"
 	"github.com/jigsmiths/brw/internal/cellar"
 	"github.com/jigsmiths/brw/internal/deps"
+	"github.com/jigsmiths/brw/internal/install"
 	"github.com/jigsmiths/brw/internal/tap"
 	"github.com/jigsmiths/brw/internal/ui"
 )
@@ -371,7 +372,7 @@ func (e *env) satisfyDependencies(ctx context.Context, prefix, journal string, p
 	if err := e.tapMissing(ctx, prefix, &r, formulae); err != nil {
 		return err
 	}
-	return installFormulae(e, prefix, journal, false, false, r)
+	return installFormulae(e, prefix, journal, false, false, install.Options{}, r)
 }
 
 func installDependencyCask(ctx context.Context, parent *cask.Installer, where cask.Where, config cask.Config, dep api.Cask) error {

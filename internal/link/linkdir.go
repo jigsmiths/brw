@@ -230,6 +230,8 @@ func (l *Linker) resolveAnyConflicts(dst string) (bool, error) {
 		return false, err
 	}
 	other := Keg{Name: name, Version: version}
+	defer func(overwrite bool) { l.Overwrite = overwrite }(l.Overwrite)
+	l.Overwrite = false
 	if err := l.linkDir(other, src, func(string) action { return mkpath }); err != nil {
 		return false, err
 	}

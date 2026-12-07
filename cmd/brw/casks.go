@@ -104,6 +104,7 @@ func installCasks(e *env, prefix, journal string, dryRun bool, trace tracing, ca
 		in.Version = version
 		in.Adopt, in.Force = e.caskOpts.adopt, e.caskOpts.force
 		in.SkipBinaries, in.SkipCaskDeps = e.caskOpts.skipBinaries, e.caskOpts.skipCaskDeps
+		in.AsDependency = e.caskOpts.asDependency
 		in.RuntimeDeps = e.runtimeDepsFor(context.Background(), prefix, tag, caskIdx, nil)
 		in.APIPath = filepath.Join(brewCache(), "api", "internal", "packages."+tag+".jws.json")
 		in.SatisfyDependencies = func(ctx context.Context, c api.Cask) error {

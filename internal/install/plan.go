@@ -42,14 +42,18 @@ type Item struct {
 	HostTag string // differs from Tag for an "all" bottle
 	Arch    string
 	// RuntimeDeps nil leaves the bottle's own list in the receipt.
-	RuntimeDeps []cellar.Dependency
-	Bottle      api.BottleFile
-	Build       bool
-	BuildDeps   []string
-	PkgVersion  string
-	OnRequest   bool
-	KegOnly     bool
-	Warnings    []string
+	RuntimeDeps     []cellar.Dependency
+	Bottle          api.BottleFile
+	Build           bool
+	BuildDeps       []string
+	PkgVersion      string
+	OnRequest       bool
+	UserNamed       bool
+	KegOnly         bool
+	Warnings        []string
+	SkipLink        bool
+	SkipPostInstall bool
+	Overwrite       bool
 
 	// Link says whether to link the new keg: not keg-only, or for an upgrade what the old keg had.
 	Link bool
@@ -65,6 +69,18 @@ type Plan struct {
 	Locks            []string
 	AlreadyInstalled []string
 	HeadInstalled    []string
+	Satisfied        []string
+}
+
+type Options struct {
+	AllAsDependency    bool
+	OnlyDependencies   bool
+	IgnoreDependencies bool
+	IncludeTest        bool
+	SkipLink           bool
+	SkipPostInstall    bool
+	Overwrite          bool
+	ForceBottle        bool
 }
 
 type Planner struct {
@@ -80,6 +96,7 @@ type Planner struct {
 	HeadNames []string
 	// AsDependency names formulae that something else, such as a cask, needs: planned as if reached through a dependency.
 	AsDependency []string
+	Options      Options
 
 	upgrading map[string]bool // count as not installed
 }
@@ -125,7 +142,7 @@ func (p *Planner) Plan(names []string) (*Plan, error) {
 	if err := errors.Join(problems...); err != nil {
 		return nil, err
 	}
-	if plan.Locks, err = lockNames(r, plan.Items); err != nil {
+	if plan.Locks, err = lockNames(r, plan.Items, p.Options.IgnoreDependencies); err != nil {
 		return nil, err
 	}
 	return plan, nil
@@ -181,10 +198,11 @@ func (w *planWalk) visit(f *api.Formula, requested bool) error {
 		return nil
 	}
 	head := requested && slices.Contains(w.heads, f.Name)
+	onlyDeps := requested && p.Options.OnlyDependencies
 	if installed, err := p.installed(f); err != nil {
 		w.problems = append(w.problems, err)
 		return nil
-	} else if installed && !head {
+	} else if installed && !head && !onlyDeps {
 		if requested && !w.skipped[f.Name] {
 			w.plan.AlreadyInstalled = append(w.plan.AlreadyInstalled, f.Name)
 		}
@@ -199,6 +217,17 @@ func (w *planWalk) visit(f *api.Formula, requested bool) error {
 	if head || p.builds(f) {
 		direct = append(slices.Clone(direct), f.BuildDependencies...)
 	}
+	if requested && p.Options.IncludeTest {
+		tests, err := r.Test(f.Name)
+		if err != nil {
+			return err
+		}
+		direct = append(slices.Clone(direct), tests...)
+	}
+	if p.Options.IgnoreDependencies {
+		direct = nil
+	}
+	itemsBefore := len(w.plan.Items)
 	for _, d := range direct {
 		df, ok := p.Index.Lookup(d)
 		if !ok {
@@ -208,6 +237,12 @@ func (w *planWalk) visit(f *api.Formula, requested bool) error {
 			return err
 		}
 	}
+	if onlyDeps {
+		if len(w.plan.Items) == itemsBefore {
+			w.plan.Satisfied = append(w.plan.Satisfied, f.FullName)
+		}
+		return nil
+	}
 	g, err := f.ForTag(w.hostTag)
 	if err != nil {
 		return err
@@ -216,8 +251,14 @@ func (w *planWalk) visit(f *api.Formula, requested bool) error {
 	if err != nil {
 		return err
 	}
-	it := Item{Formula: f, HostTag: w.hostTag, Arch: hostArch(p.Host), RuntimeDeps: runtime, OnRequest: requested, KegOnly: g.KegOnly && !p.autoLinks(f, requested), PkgVersion: pkgVersion(f)}
-	it.Link = !it.KegOnly
+	onRequest := requested && !p.Options.AllAsDependency
+	it := Item{
+		Formula: f, HostTag: w.hostTag, Arch: hostArch(p.Host), RuntimeDeps: runtime, OnRequest: onRequest, UserNamed: requested,
+		KegOnly: g.KegOnly && !p.autoLinks(f, onRequest), PkgVersion: pkgVersion(f),
+		SkipLink: requested && p.Options.SkipLink, SkipPostInstall: requested && p.Options.SkipPostInstall,
+		Overwrite: requested && p.Options.Overwrite,
+	}
+	it.Link = !it.KegOnly && !it.SkipLink
 	if head {
 		it.Head, it.PkgVersion = true, withRevision("HEAD", f.Revision)
 	}
@@ -260,14 +301,17 @@ func (p *Planner) attachBottles(plan *Plan, problems *[]error) error {
 }
 
 // lockNames includes installed runtime dependencies, which must not change while the items go in on top.
-func lockNames(r *deps.Resolver, items []Item) ([]string, error) {
+func lockNames(r *deps.Resolver, items []Item, ignoreDeps bool) ([]string, error) {
 	var names []string
 	for _, it := range items {
+		names = append(names, it.Formula.Name)
+		if ignoreDeps {
+			continue
+		}
 		all, err := r.Recursive(it.Formula.Name)
 		if err != nil {
 			return nil, err
 		}
-		names = append(names, it.Formula.Name)
 		names = append(names, all...)
 	}
 	slices.Sort(names)
@@ -322,10 +366,15 @@ func (p *Planner) PlanEach(names []string) (*Plan, []error) {
 			i := slices.IndexFunc(merged.Items, func(x Item) bool { return x.Formula.Name == it.Formula.Name })
 			if i < 0 {
 				merged.Items = append(merged.Items, it)
-			} else if it.OnRequest {
-				merged.Items[i].OnRequest = true
+			} else {
+				merged.Items[i].OnRequest = merged.Items[i].OnRequest || it.OnRequest
+				if it.UserNamed {
+					m := &merged.Items[i]
+					m.UserNamed, m.SkipLink, m.SkipPostInstall, m.Overwrite, m.Link = true, it.SkipLink, it.SkipPostInstall, it.Overwrite, it.Link
+				}
 			}
 		}
+		merged.Satisfied = append(merged.Satisfied, one.Satisfied...)
 		merged.Locks = append(merged.Locks, one.Locks...)
 		merged.AlreadyInstalled = append(merged.AlreadyInstalled, one.AlreadyInstalled...)
 		merged.HeadInstalled = append(merged.HeadInstalled, one.HeadInstalled...)
@@ -535,11 +584,13 @@ func (p *Planner) check(it *Item, problems *[]error) {
 		}
 		it.Warnings = append(it.Warnings, f.Name+" is "+strings.ToLower(info.Deprecation(f, now)[:1])+info.Deprecation(f, now)[1:])
 	}
-	if u := poststep.Unsupported(f.PostInstallSteps); len(u) > 0 {
+	if u := poststep.Unsupported(f.PostInstallSteps); len(u) > 0 && !it.SkipPostInstall {
 		*problems = append(*problems, fmt.Errorf("%s: %w (%s)", f.Name, ErrPostInstall, strings.Join(u, ", ")))
 	}
 	tag, ok := platform.Select(p.Host, f.BottleTags())
 	switch {
+	case it.UserNamed && p.Options.ForceBottle && !ok:
+		*problems = append(*problems, fmt.Errorf("`--force-bottle` passed but %s has no bottle!", f.FullName)) //nolint:staticcheck // brew's message
 	case it.Head || p.builds(f):
 		it.Build = true
 	case !ok:
@@ -551,7 +602,7 @@ func (p *Planner) check(it *Item, problems *[]error) {
 	}
 	for _, name := range f.ConflictsWith {
 		other, ok := p.Index.Lookup(name)
-		if !ok || other.Name == f.Name || !p.Linked(other.Name) {
+		if it.SkipLink || !ok || other.Name == f.Name || !p.Linked(other.Name) {
 			continue
 		}
 		*problems = append(*problems, fmt.Errorf("%s: %w: %s", f.Name, ErrConflict, other.Name))
@@ -565,6 +616,9 @@ func (p *Planner) checkCellar(it *Item) error {
 	}
 	switch cellar {
 	case ":any", ":any_skip_relocation", p.Prefix + "/Cellar":
+		return nil
+	}
+	if it.UserNamed && p.Options.ForceBottle {
 		return nil
 	}
 	return fmt.Errorf("%s: %w (%s, this prefix is %s)", name, ErrOtherPrefix, cellar, p.Prefix)

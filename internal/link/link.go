@@ -25,8 +25,9 @@ func (k Keg) opt() string    { return "opt/" + k.Name }
 func (k Keg) record() string { return "var/homebrew/linked/" + k.Name }
 
 type Linker struct {
-	Root   *fsx.Root
-	Prefix string // absolute path of Root, to read absolute symlinks into it
+	Root      *fsx.Root
+	Prefix    string // absolute path of Root, to read absolute symlinks into it
+	Overwrite bool
 
 	n int // symlinks made or removed by the call in progress
 }
@@ -158,6 +159,11 @@ func (l *Linker) Linked(k Keg) bool {
 func (l *Linker) makeRelativeSymlink(dst, src string) error {
 	if l.isSymlink(dst) && l.resolved(dst) == src {
 		return nil
+	}
+	if l.Overwrite && (l.exists(dst) || l.isSymlink(dst)) {
+		if err := l.Root.Remove(dst); err != nil {
+			return &Error{Dst: dst, Src: src, Err: err}
+		}
 	}
 	for range 2 {
 		if err := l.Root.MkdirAll(path.Dir(dst), 0o755); err != nil {
