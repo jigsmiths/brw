@@ -11,7 +11,8 @@ var brewWord = regexp.MustCompile(`\b(brew|Homebrew)\b(\.sh)?`)
 func TestConformanceHelp(t *testing.T) {
 	e := conformanceEnv(t)
 	for _, cmd := range helpCommandNames {
-		if cmd == "version" || cmd == "tag" {
+		// doctor's help drops --audit-debug and names the checks brw skips.
+		if cmd == "version" || cmd == "tag" || cmd == "doctor" {
 			continue
 		}
 		want, ok := brew(t, "help", cmd)

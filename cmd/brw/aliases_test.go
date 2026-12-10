@@ -18,7 +18,7 @@ func TestAliasesRunTheirCommand(t *testing.T) {
 
 func TestAliasesToCommandsBrwLacksNameTheResolvedCommand(t *testing.T) {
 	for alias, resolved := range map[string]string{
-		"homepage": "home", "dr": "doctor", "post_install": "postinstall", "lc": "livecheck", "tc": "typecheck", "x": "exec",
+		"homepage": "home", "post_install": "postinstall", "lc": "livecheck", "tc": "typecheck", "x": "exec",
 	} {
 		_, err := runCmd(t, &env{host: linux}, alias)
 		var unknown unknownCommand

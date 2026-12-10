@@ -40,7 +40,7 @@ func resolveAlias(cmd string) string {
 
 var brwCommands = []string{
 	"help", "list", "search", "deps", "uses", "outdated", "info", "install", "reinstall", "upgrade", "leaves",
-	"uninstall", "autoremove", "link", "unlink", "cleanup", "pin", "unpin", "services", "version", "update",
+	"uninstall", "autoremove", "link", "unlink", "cleanup", "doctor", "pin", "unpin", "services", "version", "update",
 	"trust", "untrust", "tap", "untap", "tag", "config", "shellenv",
 	"--prefix", "--cellar", "--caskroom", "--cache", "--repository", "--taps", "--version", "--env",
 }
