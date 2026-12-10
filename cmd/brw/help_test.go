@@ -10,7 +10,7 @@ import (
 var helpCommandNames = []string{
 	"list", "search", "deps", "uses", "outdated", "info", "install", "reinstall", "upgrade", "leaves",
 	"uninstall", "autoremove", "link", "unlink", "cleanup", "pin", "unpin", "services", "version",
-	"update", "trust", "untrust", "tap", "untap", "tag",
+	"update", "trust", "untrust", "tap", "untap", "tag", "doctor",
 }
 
 func wantHelp(t *testing.T, cmd string) string {

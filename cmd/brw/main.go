@@ -45,6 +45,7 @@ const usage = `Example usage:
   brw pin FORMULA...
   brw unpin FORMULA...
   brw cleanup [FORMULA|CASK...]
+  brw doctor [--list-checks] [CHECK...]
   brw tap [USER/REPO [URL]]
   brw untap USER/REPO...
   brw services [list] [--json]
@@ -267,6 +268,8 @@ func runCommand(e *env, cmd string, args []string) error {
 		return unlinkCommand(e, args)
 	case "cleanup":
 		return cleanupCommand(e, args)
+	case "doctor":
+		return doctorCommand(e, args)
 	case "pin":
 		return pinCommand(e, args)
 	case "unpin":
