@@ -76,13 +76,6 @@ func testCertificate(t *testing.T, name string, edit func(*x509.Certificate)) []
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 }
 
-func testCertificatesPEM(t *testing.T) []byte {
-	ec := testCertificate(t, "ec ca", nil)
-	return slices.Concat(testCertificate(t, "rsa ca", nil), ec, ec, testCertificate(t, "ec leaf", func(c *x509.Certificate) {
-		c.IsCA, c.KeyUsage = false, x509.KeyUsageDigitalSignature
-	}))
-}
-
 type keychainStub struct {
 	mu               sync.Mutex
 	exports          map[string][]byte

@@ -4,9 +4,11 @@ package poststep
 
 import (
 	"bytes"
+	"crypto/x509"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -49,6 +51,13 @@ func TestCABundleMatchesScript(t *testing.T) {
 			}
 		}
 	}
+}
+
+func testCertificatesPEM(t *testing.T) []byte {
+	ec := testCertificate(t, "ec ca", nil)
+	return slices.Concat(testCertificate(t, "rsa ca", nil), ec, ec, testCertificate(t, "ec leaf", func(c *x509.Certificate) {
+		c.IsCA, c.KeyUsage = false, x509.KeyUsageDigitalSignature
+	}))
 }
 
 func commonName(t *testing.T, text []byte) string {
