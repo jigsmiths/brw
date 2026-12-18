@@ -40,4 +40,4 @@ just run ARGS  # run brw from the checkout
 
 ## License
 
-MIT
+MIT. The test fixture `internal/poststep/testdata/ca-certificates-post-install` comes from Homebrew and is under the BSD 2-Clause License in [LICENSE-HOMEBREW](LICENSE-HOMEBREW).

@@ -64,6 +64,9 @@ func (r *runner) run(s step) error {
 	if err != nil {
 		return err
 	}
+	if done, err := r.caBundle(s, program, args, env); done {
+		return err
+	}
 	var dir, input string
 	if s.Chdir != nil {
 		if dir, err = r.resolve(*s.Chdir); err != nil {
