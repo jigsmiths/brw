@@ -5,12 +5,17 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
+	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -62,8 +67,15 @@ func testCertificate(t *testing.T, name string, edit func(*x509.Certificate)) []
 		edit(tmpl)
 	}
 	var key crypto.Signer = testKey()
-	if strings.HasPrefix(name, "rsa") {
+	switch {
+	case strings.HasPrefix(name, "rsa"):
 		k, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key = k
+	case strings.HasPrefix(name, "ed25519"):
+		_, k, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -142,11 +154,34 @@ func TestCABundleRunsAnotherScript(t *testing.T) {
 	}
 }
 
+func runCABundle(f *fixture, s step) (bool, error) {
+	r := &runner{ctx: context.Background(), c: f.ctx, guards: map[string]bool{}}
+	keg := filepath.Join(f.prefix, f.ctx.Keg)
+	return r.caBundle(s, filepath.Join(keg, "libexec/post-install"),
+		[]string{filepath.Join(keg, "share/ca-certificates/cacert.pem"), filepath.Join(f.prefix, "etc/ca-certificates/cert.pem")}, nil)
+}
+
 func TestCABundleLeavesUnsureCasesToScript(t *testing.T) {
 	garbled := "-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----\n"
+	badDER := "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+	mozilla := func(f *fixture, body string) { f.write(f.ctx.Keg+"/share/ca-certificates/cacert.pem", body, 0o644) }
+	keychain := func(f *fixture, pem []byte) {
+		f.ctx.Sudo = (&keychainStub{exports: map[string][]byte{systemKeychain: pem}}).run
+	}
 	cases := map[string]func(*fixture, *step){
-		"unparsable certificate": func(f *fixture, _ *step) {
-			f.write(f.ctx.Keg+"/share/ca-certificates/cacert.pem", garbled, 0o644)
+		"unparsable certificate": func(f *fixture, _ *step) { mozilla(f, garbled) },
+		"malformed DER":          func(f *fixture, _ *step) { mozilla(f, badDER) },
+		"ed25519 in bundle":      func(f *fixture, _ *step) { mozilla(f, string(testCertificate(t, "ed25519 ca", nil))) },
+		"ed25519 in keychain":    func(f *fixture, _ *step) { keychain(f, testCertificate(t, "ed25519 ca", nil)) },
+		"unparsable keychain":    func(f *fixture, _ *step) { keychain(f, []byte(garbled)) },
+		"malformed nsCertType": func(f *fixture, _ *step) {
+			keychain(f, testCertificate(t, "ec ns", func(c *x509.Certificate) {
+				c.ExtraExtensions = []pkix.Extension{{Id: oidNetscapeCertType, Value: []byte{0xff}}}
+			}))
+		},
+		"missing script": func(f *fixture, _ *step) { _ = os.Remove(f.abs(f.ctx.Keg + "/libexec/post-install")) },
+		"missing bundle": func(f *fixture, _ *step) {
+			_ = os.Remove(f.abs(f.ctx.Keg + "/share/ca-certificates/cacert.pem"))
 		},
 		"another formula": func(f *fixture, _ *step) { f.ctx.Name = "pkg" },
 		"linux":           func(f *fixture, _ *step) { f.ctx.OS = "linux" },
@@ -158,14 +193,97 @@ func TestCABundleLeavesUnsureCasesToScript(t *testing.T) {
 			f.ctx.Sudo = (&keychainStub{}).run
 			s := step{}
 			edit(f, &s)
-			r := &runner{ctx: context.Background(), c: f.ctx, guards: map[string]bool{}}
-			keg := filepath.Join(f.prefix, f.ctx.Keg)
-			done, err := r.caBundle(s, filepath.Join(keg, "libexec/post-install"),
-				[]string{filepath.Join(keg, "share/ca-certificates/cacert.pem"), filepath.Join(f.prefix, "etc/ca-certificates/cert.pem")}, nil)
-			if done || err != nil {
+			if done, err := runCABundle(f, s); done || err != nil {
 				t.Errorf("done = %v, err = %v; want the script to run", done, err)
 			}
 		})
+	}
+}
+
+func TestCABundleReportsFailures(t *testing.T) {
+	cases := map[string]func(*testing.T, *fixture){
+		"keychain export fails": func(_ *testing.T, f *fixture) {
+			f.ctx.Sudo = func(context.Context, sudo.Command) (sudo.Result, error) {
+				return sudo.Result{}, errors.New("security failed")
+			}
+		},
+		"no temp dir":          func(_ *testing.T, f *fixture) { f.ctx.Temp = f.abs("missing") },
+		"bundle dir is a file": func(_ *testing.T, f *fixture) { f.write("etc/ca-certificates", "", 0o644) },
+		"bundle not removable": func(t *testing.T, f *fixture) {
+			f.write("etc/ca-certificates/cert.pem", "old", 0o644)
+			dir := f.abs("etc/ca-certificates")
+			if err := os.Chmod(dir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+		},
+	}
+	for name, edit := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := caBundleFixture(t, testCertificate(t, "ec ca", nil))
+			f.ctx.Sudo = (&keychainStub{}).run
+			edit(t, f)
+			if done, err := runCABundle(f, step{}); !done || err == nil {
+				t.Errorf("done = %v, err = %v; want the failure reported", done, err)
+			}
+		})
+	}
+}
+
+func TestCABundleSkipsExcludedKeys(t *testing.T) {
+	certs, err := parseCertificates(testCertificate(t, "ec excluded", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spki := sha256.Sum256(certs[0].cert.RawSubjectPublicKeyInfo)
+	b := &caBundleBuilder{excluded: []spkiSHA256{spkiSHA256(hex.EncodeToString(spki[:]))}, seen: map[[sha256.Size]byte]bool{}}
+	if err := b.appendUniqueCertificate(certs[0]); err != nil || b.out.Len() > 0 {
+		t.Errorf("err = %v, out = %q; want the certificate left out", err, b.out.String())
+	}
+}
+
+func TestWillExpireLikeLibreSSL(t *testing.T) {
+	tbs := func(t *testing.T, notAfter time.Time, params string) []byte {
+		t.Helper()
+		when, err := asn1.MarshalWithParams(notAfter, params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		validity, err := asn1.Marshal(struct{ NotBefore, NotAfter asn1.RawValue }{asn1.RawValue{FullBytes: when}, asn1.RawValue{FullBytes: when}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		null := asn1.RawValue{FullBytes: asn1.NullBytes}
+		raw, err := asn1.Marshal(struct {
+			Serial                      int
+			Signature, Issuer, Validity asn1.RawValue
+		}{1, null, null, asn1.RawValue{FullBytes: validity}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	now := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	cases := map[string]struct {
+		notAfter time.Time
+		params   string
+		want     bool
+	}{
+		"utc in future":               {now.AddDate(1, 0, 0), "utc", false},
+		"utc in past":                 {now.AddDate(-1, 0, 0), "utc", true},
+		"generalized before cutover":  {time.Date(2046, 10, 18, 0, 0, 0, 0, time.UTC), "generalized", true},
+		"generalized from cutover on": {time.Date(2051, 1, 1, 0, 0, 0, 0, time.UTC), "generalized", false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c := &x509.Certificate{RawTBSCertificate: tbs(t, tc.notAfter, tc.params), NotAfter: tc.notAfter}
+			if got, err := willExpire(c, now); err != nil || got != tc.want {
+				t.Errorf("willExpire = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+	if _, err := willExpire(&x509.Certificate{RawTBSCertificate: []byte{0xff}}, now); !errors.Is(err, errCABundleUnsure) {
+		t.Errorf("garbled TBS: err = %v, want errCABundleUnsure", err)
 	}
 }
 
