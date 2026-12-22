@@ -125,8 +125,17 @@ func (in *Installer) Install(ctx context.Context, plan *Plan) (results []Result,
 		}
 	}
 	in.logf("==> Fetching downloads for: %s", sentence(names))
-	fetched, err := in.Fetcher.FetchAll(ctx, reqs)
-	if err != nil {
+	failed := map[string]error{}
+	var fetched []bottle.Result
+	if in.KeepGoing {
+		var errs []error
+		fetched, errs = in.Fetcher.FetchEach(ctx, reqs)
+		for i, err := range errs {
+			if err != nil {
+				failed[reqs[i].Name] = err
+			}
+		}
+	} else if fetched, err = in.Fetcher.FetchAll(ctx, reqs); err != nil {
 		return nil, err
 	}
 	sources := map[string]buildSource{}
@@ -136,7 +145,11 @@ func (in *Installer) Install(ctx context.Context, plan *Plan) (results []Result,
 		case it.Head:
 			h, err := in.fetchFormulaHead(ctx, f)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", f.FullName, err)
+				if !in.KeepGoing {
+					return nil, fmt.Errorf("%s: %w", f.FullName, err)
+				}
+				failed[f.Name] = err
+				continue
 			}
 			sources[f.Name] = h
 			plan.Items[i].PkgVersion = withRevision(h.headVersion(), f.Revision)
@@ -149,7 +162,11 @@ func (in *Installer) Install(ctx context.Context, plan *Plan) (results []Result,
 				p, err = in.Fetcher.FetchSource(ctx, f.Name, it.PkgVersion, s.URL, s.Checksum)
 			}
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", f.FullName, err)
+				if !in.KeepGoing {
+					return nil, fmt.Errorf("%s: %w", f.FullName, err)
+				}
+				failed[f.Name] = err
+				continue
 			}
 			sources[f.Name] = archive{url: f.URLs.Stable.URL, path: p}
 		}
@@ -159,13 +176,25 @@ func (in *Installer) Install(ctx context.Context, plan *Plan) (results []Result,
 		if err := ctx.Err(); err != nil {
 			return results, err
 		}
-		var r Result
-		var err error
-		if it.Build {
-			r, err = in.build(ctx, it, sources[it.Formula.Name])
-		} else {
-			r, err = in.pour(it, fetched[next])
+		var res bottle.Result
+		if !it.Build {
+			res = fetched[next]
 			next++
+		}
+		var r Result
+		err := failed[it.Formula.Name]
+		if err == nil {
+			if dep, ok := failedDependency(it, failed); ok {
+				err = fmt.Errorf("skipped because %s failed", dep)
+				failed[it.Formula.Name] = err
+			}
+		}
+		switch {
+		case err != nil:
+		case it.Build:
+			r, err = in.build(ctx, it, sources[it.Formula.Name])
+		default:
+			r, err = in.pour(it, res)
 		}
 		if err != nil {
 			err = fmt.Errorf("%s: %w", it.Formula.Name, err)
@@ -181,6 +210,19 @@ func (in *Installer) Install(ctx context.Context, plan *Plan) (results []Result,
 		}
 	}
 	return results, nil
+}
+
+func failedDependency(it Item, failed map[string]error) (name string, ok bool) {
+	names := slices.Clone(it.BuildDeps)
+	for _, d := range it.RuntimeDeps {
+		names = append(names, d.FullName)
+	}
+	for _, n := range names {
+		if n = path.Base(n); failed[n] != nil {
+			return n, true
+		}
+	}
+	return "", false
 }
 
 // lockAll is all or nothing, in name order; a plan without Locks locks its items.

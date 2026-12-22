@@ -346,7 +346,28 @@ func (f *Fetcher) getWith(ctx context.Context, url string, hdr http.Header) (*ht
 func (f *Fetcher) FetchAll(ctx context.Context, reqs []Request) ([]Result, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	results, errs := f.fetchEach(ctx, reqs, cancel)
 
+	var failed []error
+	for i, err := range errs {
+		if err != nil && !errors.Is(err, context.Canceled) {
+			failed = append(failed, fmt.Errorf("%s: %w", reqs[i].Name, err))
+		}
+	}
+	if len(failed) == 0 {
+		if err := ctx.Err(); err != nil && errors.Is(err, context.Canceled) && anyFailed(errs) {
+			return nil, err
+		}
+		return results, nil
+	}
+	return nil, errors.Join(failed...)
+}
+
+func (f *Fetcher) FetchEach(ctx context.Context, reqs []Request) ([]Result, []error) {
+	return f.fetchEach(ctx, reqs, func() {})
+}
+
+func (f *Fetcher) fetchEach(ctx context.Context, reqs []Request, onFailure func()) ([]Result, []error) {
 	results := make([]Result, len(reqs))
 	errs := make([]error, len(reqs))
 	sem := make(chan struct{}, workers)
@@ -362,25 +383,12 @@ func (f *Fetcher) FetchAll(ctx context.Context, reqs []Request) ([]Result, error
 			}
 			results[i], errs[i] = f.Fetch(ctx, req)
 			if errs[i] != nil {
-				cancel()
+				onFailure()
 			}
 		})
 	}
 	wg.Wait()
-
-	var failed []error
-	for i, err := range errs {
-		if err != nil && !errors.Is(err, context.Canceled) {
-			failed = append(failed, fmt.Errorf("%s: %w", reqs[i].Name, err))
-		}
-	}
-	if len(failed) == 0 {
-		if err := ctx.Err(); err != nil && errors.Is(err, context.Canceled) && anyFailed(errs) {
-			return nil, err
-		}
-		return results, nil
-	}
-	return nil, errors.Join(failed...)
+	return results, errs
 }
 
 func anyFailed(errs []error) bool {

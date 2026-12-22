@@ -269,6 +269,26 @@ func TestFetchAllReportsEveryFailure(t *testing.T) {
 	}
 }
 
+func TestFetchEachDoesNotStopTheOthersWhenOneFails(t *testing.T) {
+	r := newRegistry(t, "x")
+	r.delay = 30 * time.Millisecond
+	bad := r.request("bad")
+	bad.File.URL = r.registry.URL + "/nothing/blobs/sha256:" + r.sum
+	reqs := []Request{bad}
+	for i := range 2 * workers {
+		reqs = append(reqs, r.request(fmt.Sprintf("pkg%d", i)))
+	}
+	results, errs := fetcher(t).FetchEach(context.Background(), reqs)
+	if errs[0] == nil {
+		t.Error("the failed request has no error")
+	}
+	for i := 1; i < len(reqs); i++ {
+		if errs[i] != nil || results[i].Path == "" {
+			t.Errorf("%s: path %q, error %v", reqs[i].Name, results[i].Path, errs[i])
+		}
+	}
+}
+
 const supplementJSON = `{"packages":[{"name":"extra"}]}`
 
 func TestFetchReturnsTheSBOMSupplementOfTheMatchingManifest(t *testing.T) {

@@ -745,6 +745,99 @@ func TestUpgradeKeepsGoingAfterAFormulaFails(t *testing.T) {
 	}
 }
 
+func simpleBottle(name string) installtest.Bottle {
+	return installtest.Bottle{Name: name, Version: "1.0", Files: []installtest.File{file("bin/"+name, "new", 0o755)}}
+}
+
+func TestUpgradeKeepsGoingAfterABottleDownloadFails(t *testing.T) {
+	e := newEnv(t)
+	bad := e.installOld(true, true)
+	e.reg.Tamper(bad.Bottle)
+	e.in.KeepGoing = true
+	var after []string
+	e.in.After = func(it Item, _ Result) { after = append(after, it.Formula.Name) }
+	results, err := e.install(e.item(simpleBottle("first"), true, false, nil), bad, e.item(simpleBottle("last"), true, false, nil))
+	if err != nil {
+		t.Fatalf("with KeepGoing a failed download is in the results: %v", err)
+	}
+	if len(results) != 3 || results[0].Err != nil || results[1].Name != "jq" || results[1].Err == nil || results[2].Err != nil {
+		t.Fatalf("results = %+v", results)
+	}
+	if !slices.Equal(after, []string{"first", "last"}) {
+		t.Errorf("After ran for %v", after)
+	}
+	for _, name := range []string{"first", "last"} {
+		if got := e.readlink("bin/" + name); got != "../Cellar/"+name+"/1.0/bin/"+name {
+			t.Errorf("bin/%s -> %s", name, got)
+		}
+	}
+	if got := e.readlink("bin/jq"); got != "../Cellar/jq/0.9/bin/jq" {
+		t.Errorf("bin/jq -> %s: the old version should stay linked", got)
+	}
+}
+
+func TestUpgradeKeepsGoingAfterASourceDownloadFails(t *testing.T) {
+	e := newEnv(t)
+	bad := Item{
+		Formula: formulaJSON(t, "tool", map[string]any{"urls": map[string]any{"stable": map[string]any{
+			"url": e.reg.URL + "/plain/missing.tar.gz", "checksum": strings.Repeat("0", 64),
+		}}}),
+		PkgVersion: "1.0", Build: true, Link: true,
+	}
+	e.in.KeepGoing = true
+	results, err := e.install(bad, e.item(jq, true, false, nil))
+	if err != nil {
+		t.Fatalf("with KeepGoing a failed download is in the results: %v", err)
+	}
+	if len(results) != 2 || results[0].Name != "tool" || results[0].Err == nil || results[1].Err != nil {
+		t.Fatalf("results = %+v", results)
+	}
+	if !strings.Contains(results[0].Err.Error(), "404") {
+		t.Errorf("error = %v, want the download failure", results[0].Err)
+	}
+	if !e.exists("Cellar/jq/1.0") {
+		t.Error("jq should have been installed")
+	}
+}
+
+func TestKeepGoingSkipsWhatNeedsAFailedDownload(t *testing.T) {
+	e := newEnv(t)
+	base := e.item(simpleBottle("base"), false, false, nil)
+	e.reg.Tamper(base.Bottle)
+	app := e.item(simpleBottle("app"), true, false, nil)
+	app.RuntimeDeps = []cellar.Dependency{{FullName: "base", Version: "1.0", PkgVersion: "1.0", DeclaredDirectly: true}}
+	builtWith := e.item(simpleBottle("built"), true, false, nil)
+	builtWith.Build, builtWith.BuildDeps = true, []string{"app"}
+	url, sum := e.reg.AddSource("built.tar.gz", []byte("source"))
+	builtWith.Formula.URLs.Stable.URL, builtWith.Formula.URLs.Stable.Checksum = url, sum
+	e.in.KeepGoing = true
+	results, err := e.install(base, app, builtWith, e.item(jq, true, false, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 4 || results[0].Err == nil || results[1].Err == nil || results[2].Err == nil || results[3].Err != nil {
+		t.Fatalf("results = %+v", results)
+	}
+	for i, want := range map[int]string{1: "app: skipped because base failed", 2: "built: skipped because app failed"} {
+		if got := results[i].Err.Error(); got != want {
+			t.Errorf("error = %q, want %q", got, want)
+		}
+	}
+	if e.exists("Cellar/app") || e.exists("Cellar/built") {
+		t.Error("a formula was installed without what it needs")
+	}
+}
+
+func TestInstallPoursNothingAfterAFailedDownloadWithoutKeepGoing(t *testing.T) {
+	e := newEnv(t)
+	bad := e.item(simpleBottle("bad"), true, false, nil)
+	e.reg.Tamper(bad.Bottle)
+	results, err := e.install(e.item(jq, true, false, nil), bad)
+	if err == nil || len(results) != 0 || e.exists("Cellar/jq") {
+		t.Errorf("results = %v, err = %v", results, err)
+	}
+}
+
 func TestInstallStillStopsAtTheFirstFailureWithoutKeepGoing(t *testing.T) {
 	e := newEnv(t)
 	it := e.installOld(true, true)
