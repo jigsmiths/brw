@@ -207,9 +207,11 @@ func (i *CaskIndex) AddUntrusted(casks []Cask) {
 		i.untrustedByName = map[string]Cask{}
 	}
 	for _, c := range casks {
-		i.untrustedByName[c.Tap+"/"+c.Token] = c
-		if _, taken := i.untrustedByName[c.Token]; !taken {
-			i.untrustedByName[c.Token] = c
+		for _, name := range append([]string{c.Token}, c.OldTokens...) {
+			i.untrustedByName[c.Tap+"/"+name] = c
+			if _, taken := i.untrustedByName[name]; !taken {
+				i.untrustedByName[name] = c
+			}
 		}
 	}
 }
