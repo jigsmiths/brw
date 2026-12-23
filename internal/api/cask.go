@@ -161,6 +161,8 @@ type CaskIndex struct {
 	listing string
 	spans   []span
 	whole   []bool
+
+	untrustedByName map[string]Cask
 }
 
 func NewCaskIndex(casks []Cask) *CaskIndex {
@@ -198,6 +200,23 @@ func (i *CaskIndex) AddTap(casks []Cask) {
 			}
 		}
 	}
+}
+
+func (i *CaskIndex) AddUntrusted(casks []Cask) {
+	if i.untrustedByName == nil {
+		i.untrustedByName = map[string]Cask{}
+	}
+	for _, c := range casks {
+		i.untrustedByName[c.Tap+"/"+c.Token] = c
+		if _, taken := i.untrustedByName[c.Token]; !taken {
+			i.untrustedByName[c.Token] = c
+		}
+	}
+}
+
+func (i *CaskIndex) LookupUntrusted(name string) (Cask, bool) {
+	c, ok := i.untrustedByName[strings.ToLower(name)]
+	return c, ok
 }
 
 // Lookup finds a cask by token, old token or full name, such as
