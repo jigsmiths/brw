@@ -159,6 +159,39 @@ func TestCasksOfAnUntrustedTapAreSkipped(t *testing.T) {
 	}
 }
 
+func TestInfoRefusesAnUntrustedTapCaskAndSaysHowToTrustIt(t *testing.T) {
+	e, prefix, origin, _ := tapStore(t)
+	if _, err := tap.Clone(t.Context(), prefix, "jigsmiths/tap", origin); err != nil {
+		t.Fatal(err)
+	}
+	e.err = &bytes.Buffer{}
+	const want = "refusing to load cask jigsmiths/tap/app from untrusted tap jigsmiths/tap; " +
+		"run `brw trust --cask jigsmiths/tap/app` or `brw trust jigsmiths/tap` to trust it"
+
+	for _, name := range []string{"jigsmiths/tap/app", "app"} {
+		if _, err := runCmd(t, e, "info", "-prefix", prefix, name); err == nil || err.Error() != want {
+			t.Errorf("info %s in an untrusted tap: %v\nwant: %s", name, err, want)
+		}
+	}
+
+	if _, err := runCmd(t, e, "trust", "-prefix", prefix, "--cask", "jigsmiths/tap/other"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCmd(t, e, "info", "-prefix", prefix, "jigsmiths/tap/app"); err == nil || err.Error() != want {
+		t.Errorf("info in a tap with another cask trusted: %v\nwant: %s", err, want)
+	}
+	if _, err := runCmd(t, e, "info", "-prefix", prefix, "jigsmiths/tap/missing"); err == nil || strings.Contains(err.Error(), "refusing") {
+		t.Errorf("info of a cask the tap does not have: %v", err)
+	}
+
+	if _, err := runCmd(t, e, "trust", "-prefix", prefix, "--cask", "jigsmiths/tap/app"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runCmd(t, e, "info", "-prefix", prefix, "jigsmiths/tap/app"); err != nil || !strings.Contains(out, "==> app") {
+		t.Errorf("info once trusted = %q, %v", out, err)
+	}
+}
+
 func TestTrustCommands(t *testing.T) {
 	e, prefix, _, _ := tapStore(t)
 	if out, err := runCmd(t, e, "trust"); err != nil || out != "All official taps and commands are trusted.\nNo trusted taps, formulae, casks or commands.\n" {

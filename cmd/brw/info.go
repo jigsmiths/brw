@@ -226,6 +226,9 @@ func (e *env) lookupInfoItems(ctx context.Context, prefix string, kegs []cellar.
 				l.items = append(l.items, infoItem{cask: c})
 				continue
 			}
+			if err := untrustedCask(l.casks, name); err != nil {
+				return l, err
+			}
 		}
 		switch {
 		case forJSON && caskOnly:

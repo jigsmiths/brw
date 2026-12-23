@@ -274,9 +274,28 @@ func (e *env) addTapCasks(idx *api.CaskIndex, t tap.Tap, store *trust.Store) {
 	}
 	if !store.PartlyTrusted(t.Name, remote) {
 		e.warnUntrusted(t.Name)
+		idx.AddUntrusted(casks)
 		return
 	}
-	idx.AddTap(slices.DeleteFunc(casks, func(c api.Cask) bool { return !store.CaskTrusted(t.Name, remote, c.Token) }))
+	var trusted, untrusted []api.Cask
+	for _, c := range casks {
+		if store.CaskTrusted(t.Name, remote, c.Token) {
+			trusted = append(trusted, c)
+		} else {
+			untrusted = append(untrusted, c)
+		}
+	}
+	idx.AddTap(trusted)
+	idx.AddUntrusted(untrusted)
+}
+
+func untrustedCask(idx *api.CaskIndex, name string) error {
+	c, ok := idx.LookupUntrusted(name)
+	if !ok {
+		return nil
+	}
+	full := c.Tap + "/" + c.Token
+	return fmt.Errorf("refusing to load cask %s from untrusted tap %s; run `brw trust --cask %s` or `brw trust %s` to trust it", full, c.Tap, full, c.Tap)
 }
 
 func (e *env) tapRemoteURL(name string) string {

@@ -182,6 +182,47 @@ func TestCaskIndexLookup(t *testing.T) {
 	}
 }
 
+func TestCaskIndexFindsUntrustedCasksOnlyThroughLookupUntrusted(t *testing.T) {
+	idx := NewCaskIndex([]Cask{{Token: "slack", Tap: "homebrew/cask"}})
+	if _, ok := idx.LookupUntrusted("brw"); ok {
+		t.Error("LookupUntrusted found a cask before any was added")
+	}
+	idx.AddUntrusted([]Cask{
+		{Token: "brw", Tap: "jigsmiths/tap", OldTokens: []string{"brew-go"}},
+		{Token: "brw", Tap: "other/tap"},
+	})
+	for name, want := range map[string]string{
+		"jigsmiths/tap/brw":     "jigsmiths/tap",
+		"JigSmiths/Tap/brw":     "jigsmiths/tap",
+		"other/tap/brw":         "other/tap",
+		"brew-go":               "jigsmiths/tap",
+		"jigsmiths/tap/brew-go": "jigsmiths/tap",
+	} {
+		if c, ok := idx.LookupUntrusted(name); !ok || c.Tap != want || c.Token != "brw" {
+			t.Errorf("LookupUntrusted(%q) = %s from %q, %v; want brw from %s", name, c.Token, c.Tap, ok, want)
+		}
+	}
+	for _, name := range []string{"slack", "jigsmiths/tap/slack", "third/tap/brw"} {
+		if c, ok := idx.LookupUntrusted(name); ok {
+			t.Errorf("LookupUntrusted(%q) = %s from %s", name, c.Token, c.Tap)
+		}
+	}
+	for _, name := range []string{"brw", "jigsmiths/tap/brw", "brew-go"} {
+		if c, ok := idx.Lookup(name); ok {
+			t.Errorf("Lookup(%q) = %s from %s, an untrusted cask", name, c.Token, c.Tap)
+		}
+	}
+}
+
+func TestAddUntrustedKeepsTheFirstTapForABareToken(t *testing.T) {
+	idx := NewCaskIndex(nil)
+	idx.AddUntrusted([]Cask{{Token: "brw", Tap: "jigsmiths/tap"}})
+	idx.AddUntrusted([]Cask{{Token: "brw", Tap: "other/tap"}})
+	if c, ok := idx.LookupUntrusted("brw"); !ok || c.Tap != "jigsmiths/tap" {
+		t.Errorf("LookupUntrusted(brw) from %q, %v; want jigsmiths/tap", c.Tap, ok)
+	}
+}
+
 func TestCaskIndexWithTapCasks(t *testing.T) {
 	_, idx := indexedCasks(t) // casks loaded from the cache, completed on lookup
 	idx.AddTap([]Cask{
