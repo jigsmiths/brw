@@ -73,6 +73,7 @@ func installCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
+	e.autoUpdateTaps(context.Background(), prefix)
 	home, _ := os.UserHomeDir()
 	e.caskOpts = dirs.options(fs, home)
 	e.caskOpts.force, e.caskOpts.adopt = force, *adopt

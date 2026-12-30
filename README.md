@@ -10,6 +10,7 @@ brw is a Homebrew-compatible package client written in Go. It shares a prefix wi
 - Tap formulae install from a bottle, or build from source on macOS like brew.
 - Reads tap files with its own Ruby evaluator, so it needs no Ruby.
 - Uses brew's tap trust store.
+- Checks taps for updates before `install`, `upgrade` and `outdated`. Unlike brew, it checks every 5 minutes instead of once a day. Set `HOMEBREW_AUTO_UPDATE_SECS` to change that or `HOMEBREW_NO_AUTO_UPDATE` to turn it off.
 
 brw is early. Casks work when their artifacts are apps, binaries, pkgs and installer scripts, and most uninstall directives. Like brew, brw refuses to run as root, except for `brw services`.
 
