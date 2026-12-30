@@ -63,6 +63,7 @@ func upgradeCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
+	e.autoUpdateTaps(context.Background(), prefix)
 	if caskOnly {
 		if err := e.firstUnavailableCask(context.Background(), prefix, names); err != nil {
 			return err
