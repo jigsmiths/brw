@@ -192,6 +192,31 @@ func TestInfoRefusesAnUntrustedTapCaskAndSaysHowToTrustIt(t *testing.T) {
 	}
 }
 
+func TestInstallRefusesAnUntrustedTapCaskByShortNameAndSaysHowToTrustIt(t *testing.T) {
+	e, prefix, origin, _ := tapStore(t)
+	if _, err := tap.Clone(t.Context(), prefix, "jigsmiths/tap", origin); err != nil {
+		t.Fatal(err)
+	}
+	const want = "refusing to load cask jigsmiths/tap/app from untrusted tap jigsmiths/tap; " +
+		"run `brw trust --cask jigsmiths/tap/app` or `brw trust jigsmiths/tap` to trust it"
+
+	for _, args := range [][]string{{"app"}, {"--cask", "app"}} {
+		stderr := &bytes.Buffer{}
+		e.err = stderr
+		out, err := runCmd(t, e, "install", append([]string{"-prefix", prefix, "--appdir", t.TempDir()}, args...)...)
+		if err == nil {
+			t.Fatalf("install %v of an untrusted cask succeeded:\n%s", args, out)
+		}
+		report := stderr.String() + err.Error()
+		if !strings.Contains(report, want) || strings.Contains(report, "No available") {
+			t.Errorf("install %v:\n%s\nwant: %s", args, report, want)
+		}
+		if exists(t, prefix, "Caskroom/app") {
+			t.Errorf("install %v installed the untrusted cask", args)
+		}
+	}
+}
+
 func TestTrustCommands(t *testing.T) {
 	e, prefix, _, _ := tapStore(t)
 	if out, err := runCmd(t, e, "trust"); err != nil || out != "All official taps and commands are trusted.\nNo trusted taps, formulae, casks or commands.\n" {
