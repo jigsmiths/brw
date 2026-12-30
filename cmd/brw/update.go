@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/jigsmiths/brw/internal/api"
+	"github.com/jigsmiths/brw/internal/fsx"
 	"github.com/jigsmiths/brw/internal/tap"
 	"github.com/jigsmiths/brw/internal/ui"
 )
@@ -37,19 +38,15 @@ func updateCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
-	taps, err := e.pullTaps(context.Background(), *prefix)
+	taps, err := tap.List(*prefix)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprint(e.out, updateSummary(formulae, casks, taps))
+	_, err = fmt.Fprint(e.out, updateSummary(formulae, casks, e.pullTaps(context.Background(), *prefix, taps)))
 	return err
 }
 
-func (e *env) pullTaps(ctx context.Context, prefix string) ([]string, error) {
-	taps, err := tap.List(prefix)
-	if err != nil {
-		return nil, err
-	}
+func (e *env) pullTaps(ctx context.Context, prefix string, taps []tap.Tap) []string {
 	type result struct {
 		changed bool
 		err     error
@@ -74,16 +71,30 @@ func (e *env) pullTaps(ctx context.Context, prefix string) ([]string, error) {
 		ui.Warningf(e.err, "GitHub rejected HOMEBREW_GITHUB_API_TOKEN; checking taps without it")
 	}
 	var updated []string
+	var checked []tap.Tap
 	for i, r := range results {
 		if r.err != nil {
 			ui.Warningf(e.err, "could not update %s: %v", taps[i].Name, r.err)
 			continue
 		}
+		checked = append(checked, taps[i])
 		if r.changed {
 			updated = append(updated, taps[i].Name)
 		}
 	}
-	return updated, nil
+	if len(checked) > 0 {
+		err := withRoot(prefix, "", func(root *fsx.Root) error {
+			var errs []error
+			for _, t := range checked {
+				errs = append(errs, markChecked(root, t))
+			}
+			return errors.Join(errs...)
+		})
+		if err != nil {
+			ui.Warningf(e.err, "could not record the tap check: %v", err)
+		}
+	}
+	return updated
 }
 
 const maxPulls = 8

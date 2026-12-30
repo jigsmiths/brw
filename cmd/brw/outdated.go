@@ -56,6 +56,7 @@ func outdatedCommand(e *env, args []string) error {
 	if err != nil {
 		return err
 	}
+	e.autoUpdateTaps(context.Background(), *prefix)
 	var named namedPackages
 	if len(names) > 0 {
 		if named, err = e.resolveNamedPackages(context.Background(), *prefix, uniqueLower(names), formulaOnly, caskOnly); err != nil {
