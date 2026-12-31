@@ -180,6 +180,10 @@ func (e *env) resolve(ctx context.Context, prefix string, names []string, formul
 			} else if c, ok := casks.Lookup(name); ok {
 				r.casks = append(r.casks, *c)
 				continue
+			} else if err := untrustedCask(casks, name); err != nil {
+				ui.Error(e.err, err)
+				r.refused = append(r.refused, name)
+				continue
 			}
 		}
 		onUnknown(name)
